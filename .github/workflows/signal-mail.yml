@@ -1,12 +1,9 @@
 name: Daily ETF signal mail
 
-# Runs at 10:00 Europe/Sofia on weekdays (covering the previous US close).
-# Both UTC hours fire so DST switches automatically; daily_signals.py checks MAIL_TZ/MAIL_HOUR.
+# Manual trigger here (weekday 10:00 Europe/Sofia schedule runs from kaloyantosev/sector-terminal
+# where the SMTP secrets already live, preventing duplicate sends or missing-secret failures).
 # Sends an email ONLY when at least one ETF fires an actionable LONG or SHORT signal.
 on:
-  schedule:
-    - cron: '0 7 * * 1-5'
-    - cron: '0 8 * * 1-5'
   workflow_dispatch:
     inputs:
       lookback_sessions:

@@ -46,12 +46,12 @@ function renderScreener() {
     (rows.length > MAX_ROWS ? ` · showing the first ${MAX_ROWS}, narrow the filters to see the rest` : "") +
     (missing ? ` · ${missing.toLocaleString()} not shown: too little history for an EMA 300 on ${TF_NAME[tf]} candles` : "");
   const th = (k, t) => `<th data-k="${k}" tabindex="0" aria-sort="${sortK === k ? (sortDir > 0 ? "ascending" : "descending") : "none"}">${t}${sortK === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
-  $("scrTbl").innerHTML = `<tr><th aria-label="Watchlist"></th>${th("sym", "Symbol")}${th("name", "Name")}<th>Type</th>${th("ytd", "YTD return")}` +
-    `${th("sig", "Last signal")}<th>Signal date</th>${th("ago", "Days ago")}${th("arm", "Armed")}<th>Flat</th></tr>` +
-    (rows.length ? rows.slice(0, MAX_ROWS).map(({ s, x }) => `<tr data-f="${s.i}" title="Open ${TF_NAME[tf]} chart">${starBtn(s)}<td><b>${esc(s.tv || s.file)}</b></td><td>${esc(s.name)}</td><td class="muted">${s.type === "etf" ? "ETF" : "Stock"}</td><td>${pct(s.x.chg?.YTD, 1)}</td>` +
-      `<td class="${x.last ? (x.last.dir === "long" ? "pos" : "neg") : "muted"}">${x.last ? x.last.dir : "–"}</td><td>${x.last ? x.last.date : "–"}</td><td>${x.last ? daysAgo(x) : "–"}</td>` +
-      `<td>${[x.aL ? "long" : "", x.aS ? "short" : ""].filter(Boolean).join(", ") || "–"}</td><td>${x.flat ? "yes" : ""}</td></tr>`).join("")
-      : `<tr><td class="muted" colspan="10">Nothing matches these filters.</td></tr>`);
+  $("scrTbl").innerHTML = `<tr><th aria-label="Watchlist"></th>${th("sym", "Symbol")}${th("name", "Name")}<th>Type</th>${th("ytd", "YTD")}` +
+    `${th("sig", "Last Signal")}<th>Date</th>${th("ago", "Days Ago")}${th("arm", "Armed")}<th>Flat</th></tr>` +
+    (rows.length ? rows.slice(0, MAX_ROWS).map(({ s, x }) => `<tr data-f="${s.i}" title="Open ${TF_NAME[tf]} chart">${starBtn(s)}<td><span class="ticker-box">${esc((s.tv || s.file).split(":").pop())}</span></td><td>${esc(s.name)}</td><td><span class="type-tag">${s.type === "etf" ? "ETF" : "STK"}</span></td><td class="mono">${pct(s.x.chg?.YTD, 1)}</td>` +
+      `<td><span class="phase-tag ${x.last ? x.last.dir : "none"}">${x.last ? x.last.dir : "–"}</span></td><td class="mono muted">${x.last ? x.last.date : "–"}</td><td class="mono">${x.last ? daysAgo(x) : "–"}</td>` +
+      `<td class="mono">${[x.aL ? "long" : "", x.aS ? "short" : ""].filter(Boolean).join(", ") || "–"}</td><td class="mono muted">${x.flat ? "yes" : ""}</td></tr>`).join("")
+      : `<tr><td class="muted mono" colspan="10" style="text-align:center;padding:24px">NO SYMBOLS MATCH CURRENT FILTERS</td></tr>`);
 }
 function setChartTf(t) {
   chartTf = t;
@@ -111,7 +111,7 @@ function playHeat() {
   heatTimer = setInterval(() => { if (heatI >= HEAT.dates.length - 1) return playHeat(); setHeatDay(heatI + 1); }, 300);
 }
 const HEAT_CAP = { "1D": 3, "1W": 6, "1M": 10, "3M": 20, "6M": 30, "YTD": 40, "1Y": 50 };
-const HEAT_STOPS = [[255, 43, 43], [139, 46, 53], [58, 61, 71], [36, 112, 63], [24, 224, 90]];  // bright red, dark red, grey, dark green, bright green
+const HEAT_STOPS = [[220, 38, 38], [127, 29, 29], [58, 61, 71], [6, 95, 70], [16, 185, 129]];  // COT crimson -> muted slate -> COT emerald
 function heatColor(v) {
   if (v == null) return "rgb(58,61,71)";
   const t = (Math.max(-1, Math.min(1, v / HEAT_CAP[heatP])) + 1) * 2, k = Math.min(3, Math.floor(t)), f = t - k;
@@ -139,8 +139,8 @@ function renderHeat() {
 function ensureChart() {
   if (chart) return chart;
   const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
-  chart = LightweightCharts.createChart($("chart"), { autoSize: true, layout: { background: { color: v("--bg") }, textColor: v("--muted") },
-    grid: { vertLines: { color: v("--line") }, horzLines: { color: v("--line") } }, rightPriceScale: { mode: 1 }, timeScale: { borderColor: v("--line") } });
+  chart = LightweightCharts.createChart($("chart"), { autoSize: true, layout: { background: { color: v("--surface") }, textColor: v("--muted"), fontFamily: v("--font-mono") },
+    grid: { vertLines: { color: v("--line-soft") }, horzLines: { color: v("--line-soft") } }, rightPriceScale: { mode: 1, borderColor: v("--line") }, timeScale: { borderColor: v("--line") } });
   chart.price = chart.addCandlestickSeries({ upColor: v("--pos"), downColor: v("--neg"), wickUpColor: v("--pos"), wickDownColor: v("--neg"), borderVisible: false });
   chart.e200 = chart.addLineSeries({ color: v("--e200"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
   chart.e300 = chart.addLineSeries({ color: v("--e300"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
@@ -157,7 +157,7 @@ function showTV(s) {
 
 async function select(s) {
   current = s;
-  $("symTitle").textContent = `${s.tv || s.file} · ${s.name}`;
+  $("symTitle").innerHTML = `<span class="panel-idx">02</span> <span class="ticker-box">${esc((s.tv || s.file).split(":").pop())}</span> <span>${esc(s.name)}</span>`;
   $("tvlink").href = s.tv ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(s.tv)}` : "#";
   $("symTbl").innerHTML = "";
   $("trades").innerHTML = "<tr><td>Loading prices…</td></tr>";
@@ -262,6 +262,33 @@ function renderWeek() {
   ALL = [...S.symbols.map((s, i) => ({ ...s, type: "etf", x: SCR[i], url: DATA + s.file })),
     ...STK.map((s) => ({ type: "stock", category: "US Stock", ...s, url: BASE + "stocks/" + s.file }))];
   ALL.forEach((s, i) => { s.i = i; s.key = s.type + ":" + s.file; });
+
+  // Populate COT-style institutional header telemetry & actionable ETF signal strip
+  const etfs = ALL.filter((s) => s.type === "etf" && s.x?.D);
+  const above = etfs.filter((s) => s.x.D.pos === "A").length;
+  const below = etfs.filter((s) => s.x.D.pos === "B").length;
+  const between = etfs.length - above - below;
+  const totE = etfs.length || 1;
+  $("kpiAbove").textContent = above;
+  $("kpiMid").textContent = between;
+  $("kpiBelow").textContent = below;
+  $("kpiDate").textContent = S.asOf;
+  $("mixUp").style.width = `${(above / totE) * 100}%`;
+  $("mixMid").style.width = `${(between / totE) * 100}%`;
+  $("mixDn").style.width = `${(below / totE) * 100}%`;
+  const nStocks = STK.filter((s) => s.type !== "etf").length;
+  $("navMeta").innerHTML = `AS OF ${esc(S.asOf)} <span class="nav-sep">|</span> ${etfs.length} ETFS <span class="nav-sep">|</span> ${nStocks.toLocaleString()} STOCKS`;
+  const recentEtfs = (dir) => etfs
+    .filter((s) => s.x.D.last && s.x.D.last.dir === dir && daysAgo(s.x.D) <= 5)
+    .sort((a, b) => daysAgo(a.x.D) - daysAgo(b.x.D));
+  const renderPills = (id, label, cls, list) => {
+    $(id).innerHTML = `<span class="sig-lbl ${cls === "long" ? "pos" : "neg"}">${label}</span>` + (list.length
+      ? list.map((s) => `<button type="button" class="pill-sig ${cls}" data-f="${s.i}" title="${esc(s.name)} (${s.x.D.last.date})"><b>${esc((s.tv || s.file).split(":").pop())}</b><span>${daysAgo(s.x.D)}d</span></button>`).join("")
+      : `<span class="mono muted" style="font-size:11px">NONE</span>`);
+  };
+  renderPills("sigLongs", "ETF Longs (≤5D)", "long", recentEtfs("long"));
+  renderPills("sigShorts", "ETF Shorts (≤5D)", "short", recentEtfs("short"));
+
   $("fCat").innerHTML += [...new Set(ALL.map((s) => s.category))].sort().map((c) => `<option>${esc(c)}</option>`).join("");
   if (HEAT) {
     $("heatSlider").min = Math.min(HEAT_BACK["1Y"], HEAT.dates.length - 1); $("heatSlider").max = HEAT.dates.length - 1;
@@ -277,6 +304,8 @@ function renderWeek() {
   const openRow = (e) => { const el = e.target.closest("[data-f]"); if (!el) return; select(ALL[+el.dataset.f]); $("symTitle").scrollIntoView({ behavior: "smooth" }); };
   $("heat").addEventListener("click", openRow);
   $("wlist").addEventListener("click", openRow);
+  $("sigLongs").addEventListener("click", openRow);
+  $("sigShorts").addEventListener("click", openRow);
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-star]"); if (b) { e.stopPropagation(); toggleWatch(b.dataset.star); } }, true);
   renderScreener();
   document.querySelector(".console").addEventListener("input", renderScreener);
