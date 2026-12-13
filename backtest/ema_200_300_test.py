@@ -24,6 +24,7 @@ import pandas as pd
 BASE_BUF, GAP_MULT = 0.02, 1.0           # 2% base slippage + 1x the EMA gap
 HORIZONS = {"1w": 5, "4w": 20, "8w": 40, "12w": 60, "16w": 80, "20w": 100}
 SKIP = {"_IRX.json", "_TNX.json", "_VIX.json"}   # yields / volatility, not price trends
+SKIP_CAT = {"Macro & Rates"}
 WARMUP = 300
 # One index per industry: XLV, VHT, IYH, FHLC... give near-identical signals. Names that mean the same industry:
 ALIASES = {"Technology": "Information Technology", "Energy / Oil & Gas": "Energy", "Europe Financials": "Financials",
@@ -31,10 +32,10 @@ ALIASES = {"Technology": "Information Technology", "Energy / Oil & Gas": "Energy
 
 
 def representatives(sectors):
-    """Keep one index per industry (commodities, rates and crypto apart from stocks): the one with the longest history."""
+    """Keep one index per industry (commodities and crypto apart from stocks): the one with the longest history."""
     best = {}
     for s in sectors:
-        if s["file"] in SKIP:
+        if s["file"] in SKIP or s.get("category") in SKIP_CAT:
             continue
         key = (s["category"] if s["category"].startswith("Macro") else "equity", ALIASES.get(s["sector"], s["sector"]))
         if key not in best or s["start_date"] < best[key]["start_date"]:
@@ -50,6 +51,8 @@ def ema(x, n):
 def events(d, same_day=True, body=True, pierce="body", flat_gap=FLAT_GAP, flat_slope=FLAT_SLOPE, flat_days=FLAT_DAYS):
     """same_day: count a one-candle cross of both lines. body: the whole HA body (open and close) must be past both lines."""
     o, h, l, c = (np.asarray(d[k], float) for k in ("open", "high", "low", "close"))
+    if len(c) <= WARMUP:
+        return []
     hc = (o + h + l + c) / 4  # Heikin Ashi close: decisions use it; fills, stops and returns use real prices
     e200, e300 = ema(hc, 200), ema(hc, 300)
     ho = np.empty_like(hc); ho[0] = (o[0] + c[0]) / 2

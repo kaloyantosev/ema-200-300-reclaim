@@ -8,6 +8,7 @@ const HORIZONS = { "1w": 5, "4w": 20, "8w": 40, "12w": 60, "16w": 80, "20w": 100
 const WARMUP = 300;
 
 function ema(x, n) {
+  if (!x.length) return [];
   const a = 2 / (n + 1), out = new Array(x.length);
   out[0] = x[0];
   for (let i = 1; i < x.length; i++) out[i] = a * x[i] + (1 - a) * out[i - 1];
@@ -19,6 +20,7 @@ function haClose(d) {
   return d.close.map((c, i) => (d.open[i] + d.high[i] + d.low[i] + c) / 4);
 }
 function haOpen(d, hc) {
+  if (!hc.length) return [];
   const ho = new Array(hc.length);
   ho[0] = (d.open[0] + d.close[0]) / 2;
   for (let i = 1; i < hc.length; i++) ho[i] = (ho[i - 1] + hc[i - 1]) / 2;
@@ -36,6 +38,7 @@ function runStrategy(d, baseBuf = 0.02, gapMult = 1.0, flatGap = 0.002, flatSlop
   // part of the HA body past both lines = a break; it arms the entry the other way
   const brokeDn = (i) => lo(i) < e200[i] && lo(i) < e300[i], brokeUp = (i) => hi(i) > e200[i] && hi(i) > e300[i];
   const events = [];
+  if (c.length <= WARMUP) return { e200, e300, hc, ho, events, armLong: false, armShort: false, tangled: false };
   let armLong = brokeDn(WARMUP), armShort = brokeUp(WARMUP), tangled = false;
   for (let i = WARMUP + 1; i < c.length; i++) {
     const s = side(i);

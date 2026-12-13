@@ -20,6 +20,8 @@ main > section, main > aside { min-width:0; }  /* let wide tables scroll inside 
 #watch { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--card); }
 #watch h2 { margin:0; padding:10px 12px; border-bottom:1px solid var(--line); }
 .wl { display:flex; align-items:center; gap:8px; padding:6px 8px 6px 12px; border-top:1px solid var(--line); font-size:13px; }
+.wl[data-f] { cursor:pointer; }
+.wl[data-f]:hover { background:var(--bg); }
 .wl:first-of-type { border-top:0; }
 .wl > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wl small { color:var(--muted); }
@@ -135,7 +137,7 @@ th { font-weight:600; color:var(--muted); font-size:12px; }
     <div class="wrap"><table id="symTbl"></table></div>
     <h2>Trades on this symbol</h2>
     <div class="wrap" style="max-height:360px;overflow:auto"><table id="trades"></table></div>
-    <p class="muted" style="font-size:12px;margin-top:24px">Daily OHLC from Yahoo Finance (total return for ETFs), loaded live: ETFs from the sector-terminal repo, US stocks and the extra ETFs (full history, split and dividend adjusted; charts show the last 3 years of daily candles) from this repo's data branch. Weekly EMA 300s need about 6 years of history and monthly ones about 25, so younger stocks drop out of those timeframes. Stocks and extra ETFs are not in the signal calendar. TradingView has no public data API, so the TradingView tab is its chart widget only. No costs included. Today's ETF list, so survivorship bias. Not investment advice.</p>
+    <p class="muted" style="font-size:12px;margin-top:24px">Daily OHLC from Yahoo Finance (total return for ETFs), loaded live: ETFs from the sector-terminal repo, US stocks and the extra ETFs (split and dividend adjusted; full daily history for extra ETFs, last ~4 years for US stocks, plus full weekly/monthly history) from this repo's data branch. Weekly EMA 300s need about 6 years of history and monthly ones about 25, so younger stocks drop out of those timeframes. Stocks and extra ETFs are not in the signal calendar. TradingView has no public data API, so the TradingView tab is its chart widget only. No costs included. Today's ETF list, so survivorship bias. Not investment advice.</p>
   </section>
   <aside id="watch" aria-label="Watchlist"><h2>Watchlist</h2><div id="wlist"></div></aside>
 </main>

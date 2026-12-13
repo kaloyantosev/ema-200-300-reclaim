@@ -46,9 +46,9 @@ const list = [...best.values()];
 const CHG = { "1D": 1, "1W": 5, "1M": 21, "3M": 63, "6M": 126, "1Y": 252 };
 function changes(d) {
   const c = d.close, n = c.length - 1, out = {};
-  for (const [k, b] of Object.entries(CHG)) out[k] = n - b >= 0 ? r2((c[n] / c[n - b] - 1) * 100, 2) : null;
+  for (const [k, b] of Object.entries(CHG)) out[k] = n - b >= 0 && c[n - b] > 0 ? r2((c[n] / c[n - b] - 1) * 100, 2) : null;
   const y = d.dates[n].slice(0, 4), j = d.dates.findLastIndex((t) => t.slice(0, 4) < y);
-  out.YTD = j >= 0 ? r2((c[n] / c[j] - 1) * 100, 2) : null;
+  out.YTD = j >= 0 && c[j] > 0 ? r2((c[n] / c[j] - 1) * 100, 2) : null;
   return out;
 }
 function screen(d) {
@@ -81,6 +81,9 @@ for (const { s, ev } of results) {
 function block(ev) {
   const byCat = {};
   for (const e of ev) (byCat[e.category] ??= []).push(e);
+  if (!ev.length) {
+    return { total_signals: 0, stopped_ever: null, median_days_to_stop: null, all: stats([]), index_only: stats([]), categories: {}, gap: {} };
+  }
   const gaps = ev.map((e) => e.gap).sort((a, b) => a - b), q1 = quantile(gaps, 1 / 3), q2 = quantile(gaps, 2 / 3);
   const terc = { tight: ev.filter((e) => e.gap <= q1), mid: ev.filter((e) => e.gap > q1 && e.gap <= q2), wide: ev.filter((e) => e.gap > q2) };
   return {
@@ -91,7 +94,7 @@ function block(ev) {
     index_only: stats(ev.filter((e) => e.category === "Pure Sector Index")),
     categories: Object.fromEntries(Object.keys(byCat).sort().map((c) => [c, { signals: byCat[c].length, h: stats(byCat[c]) }])),
     gap: Object.fromEntries(Object.entries(terc).map(([k, g]) => [k, { signals: g.length,
-      range: [r2(Math.min(...g.map((e) => e.gap)) * 100, 2), r2(Math.max(...g.map((e) => e.gap)) * 100, 2)], h: stats(g) }])),
+      range: g.length ? [r2(Math.min(...g.map((e) => e.gap)) * 100, 2), r2(Math.max(...g.map((e) => e.gap)) * 100, 2)] : [null, null], h: stats(g) }])),
   };
 }
 const dates = all.map((e) => e.date).sort();

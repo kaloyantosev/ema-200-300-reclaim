@@ -12,13 +12,11 @@ import json, pathlib, re, sys, time, urllib.request
 import pandas as pd
 import yfinance as yf
 
-OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "out/stocks")
-LIMIT = int(sys.argv[2]) if len(sys.argv) > 2 else None
 MIN_BARS = 320  # EMA 300 warmup + a few candles to test the rule on
 SYMDIR = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 KEEP = re.compile(r"common stock|common shares|ordinary shares", re.I)
 DROP = re.compile(r"warrant|\bunits?\b|\brights?\b|preferred|depositary|\bnotes?\b|debenture", re.I)
-DAILY_BARS = 760  # ~3 years: enough for the daily EMA 300 and a 1-year heatmap lookback
+DAILY_BARS = 1000  # ~4 years for stocks (reduces EMA 300 seed drift); EXTRA_ETFS keep full daily history
 # ETFs sector-terminal does not track: tech niches, plus the size / factor / country funds money rotates into outside tech
 EXTRA_ETFS = {
     "Tech: Broad & Mega Cap": {"QQQ": "Invesco QQQ (Nasdaq 100)", "QTEC": "First Trust Nasdaq-100 Technology", "XNTK": "SPDR NYSE Technology",
@@ -79,9 +77,11 @@ def rnd(v):
 
 
 def main():
-    syms = (extra_etfs() + tickers())[:LIMIT]
+    out_dir = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "out/stocks")
+    limit = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    syms = (extra_etfs() + tickers())[:limit]
     print(f"{len(syms)} candidate tickers")
-    OUT.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     by_t, kept = {}, []
     for s in syms:
         by_t.setdefault(s["t"], s)  # an EXTRA_ETFS entry wins over the same ticker in the directory
@@ -97,23 +97,33 @@ def main():
                 print(f"batch {b}: {e}"); time.sleep(10); df = None
         if df is None or df.empty:
             continue
+        multi = isinstance(df.columns, pd.MultiIndex)
+        lvl0 = set(df.columns.get_level_values(0)) if multi else set()
         for t in batch:
-            if t not in df.columns.get_level_values(0):
-                continue
-            x = df[t].dropna(subset=["Open", "High", "Low", "Close"])
+            if multi:
+                if t not in lvl0:
+                    continue
+                sub = df[t]
+            else:
+                if len(batch) != 1:
+                    continue
+                sub = df
+            x = sub.dropna(subset=["Open", "High", "Low", "Close"])
             x = x[(x[["Open", "High", "Low", "Close"]] > 0).all(axis=1)]
             if len(x) < MIN_BARS:
                 continue
             idx = x.index
-            d = {**candles(x.iloc[-DAILY_BARS:]),
+            meta = by_t[t]
+            daily_slice = x if meta.get("type") == "etf" else x.iloc[-DAILY_BARS:]
+            d = {**candles(daily_slice),
                  "W": bars(x, (idx - pd.to_timedelta(idx.dayofweek, unit="D")).strftime("%Y-%m-%d")),
                  "M": bars(x, idx.strftime("%Y-%m"))}
-            (OUT / f"{t}.json").write_text(json.dumps(d, separators=(",", ":")))
-            kept.append(by_t[t])
+            (out_dir / f"{t}.json").write_text(json.dumps(d, separators=(",", ":")))
+            kept.append(meta)
         print(f"{b + len(batch)}/{len(syms)} done, {len(kept)} kept", flush=True)
-    (OUT / "_list.json").write_text(json.dumps(kept, separators=(",", ":")))
+    (out_dir / "_list.json").write_text(json.dumps(kept, separators=(",", ":")))
     # guard: a Yahoo outage must not replace the published data with an empty set
-    if LIMIT is None and len(kept) < 1500:
+    if limit is None and len(kept) < 1500:
         sys.exit(f"only {len(kept)} stocks downloaded, refusing to publish")
 
 

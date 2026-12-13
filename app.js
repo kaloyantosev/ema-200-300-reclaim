@@ -3,7 +3,13 @@ const DATA = "https://raw.githubusercontent.com/kaloyantosev/sector-terminal/mai
 const BASE = "https://raw.githubusercontent.com/kaloyantosev/ema-200-300-reclaim/data/";
 const H = Object.keys(HORIZONS);
 const $ = (id) => document.getElementById(id);
-const pct = (v, d = 2) => v == null || isNaN(v) ? "–" : `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v > 0 ? "+" : ""}${v.toFixed(d)}%</span>`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const pct = (v, d = 2) => {
+  if (v == null || isNaN(v)) return "–";
+  const r = Math.round(v * 10 ** d) / 10 ** d;
+  const val = Object.is(r, -0) || r === 0 ? 0 : r;
+  return `<span class="${val > 0 ? "pos" : val < 0 ? "neg" : ""}">${val > 0 ? "+" : ""}${val.toFixed(d)}%</span>`;
+};
 let S, chart, current, tab = "chart", EV = [], byWeek = new Map(), calYear, calWeek;
 let ALL = [], tf = "D", chartTf = "D", sortK = "ago", sortDir = 1, agoUnit = "D", heatP = "1D";
 const MAX_ROWS = 500;  // shortcut: renders the first 500 matches only, add paging if people need to scroll past that
@@ -22,7 +28,7 @@ function cutoff(asOf, n, unit) {  // earliest signal date that counts as "within
 // ---- filter console: every index's current state on the chosen timeframe (screener.json from build.mjs)
 function screenRows() {
   const pos = document.querySelector("input[name=pos]:checked").value;
-  const sig = $("fSig").value, agoTxt = $("fAgo").value, ago = agoTxt === "" ? null : +agoTxt;
+  const sig = $("fSig").value, agoTxt = $("fAgo").value.trim(), agoNum = agoTxt === "" ? null : +agoTxt, ago = agoNum !== null && !isNaN(agoNum) && agoNum >= 0 ? agoNum : null;
   const arm = $("fArm").value, cat = $("fCat").value, q = $("fq").value.trim().toLowerCase(), noFlat = $("fFlat").checked;
   const kind = document.querySelector("input[name=kind]:checked").value;
   return ALL.map((s) => ({ s, x: s.x[tf] })).filter(({ s, x }) => x && (!kind || s.type === kind) && (!pos || x.pos === pos)
@@ -42,8 +48,8 @@ function renderScreener() {
   const th = (k, t) => `<th data-k="${k}" tabindex="0" aria-sort="${sortK === k ? (sortDir > 0 ? "ascending" : "descending") : "none"}">${t}${sortK === k ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
   $("scrTbl").innerHTML = `<tr><th aria-label="Watchlist"></th>${th("sym", "Symbol")}${th("name", "Name")}<th>Type</th>${th("ytd", "YTD return")}` +
     `${th("sig", "Last signal")}<th>Signal date</th>${th("ago", "Days ago")}${th("arm", "Armed")}<th>Flat</th></tr>` +
-    (rows.length ? rows.slice(0, MAX_ROWS).map(({ s, x }) => `<tr data-f="${s.i}" title="Open ${TF_NAME[tf]} chart">${starBtn(s)}<td><b>${s.tv || s.file}</b></td><td>${s.name}</td><td class="muted">${s.type === "etf" ? "ETF" : "Stock"}</td><td>${pct(s.x.chg?.YTD, 1)}</td>` +
-      `<td class="${x.last?.dir === "long" ? "pos" : "neg"}">${x.last ? x.last.dir : "–"}</td><td>${x.last ? x.last.date : "–"}</td><td>${x.last ? daysAgo(x) : "–"}</td>` +
+    (rows.length ? rows.slice(0, MAX_ROWS).map(({ s, x }) => `<tr data-f="${s.i}" title="Open ${TF_NAME[tf]} chart">${starBtn(s)}<td><b>${esc(s.tv || s.file)}</b></td><td>${esc(s.name)}</td><td class="muted">${s.type === "etf" ? "ETF" : "Stock"}</td><td>${pct(s.x.chg?.YTD, 1)}</td>` +
+      `<td class="${x.last ? (x.last.dir === "long" ? "pos" : "neg") : "muted"}">${x.last ? x.last.dir : "–"}</td><td>${x.last ? x.last.date : "–"}</td><td>${x.last ? daysAgo(x) : "–"}</td>` +
       `<td>${[x.aL ? "long" : "", x.aS ? "short" : ""].filter(Boolean).join(", ") || "–"}</td><td>${x.flat ? "yes" : ""}</td></tr>`).join("")
       : `<tr><td class="muted" colspan="10">Nothing matches these filters.</td></tr>`);
 }
@@ -66,7 +72,7 @@ function horizonTable(rows) { // rows: [label, statsByHorizon]
 const WKEY = "ema-watchlist";
 let watch = new Set();
 try { watch = new Set(JSON.parse(localStorage.getItem(WKEY) || "[]")); } catch { /* storage blocked: watchlist lasts this visit */ }
-const starBtn = (s) => `<td><button class="star${watch.has(s.key) ? " on" : ""}" data-star="${s.key}" aria-pressed="${watch.has(s.key)}" aria-label="${watch.has(s.key) ? "Remove" : "Add"} ${s.tv || s.file} ${watch.has(s.key) ? "from" : "to"} watchlist">${watch.has(s.key) ? "★" : "☆"}</button></td>`;
+const starBtn = (s) => `<td><button class="star${watch.has(s.key) ? " on" : ""}" data-star="${esc(s.key)}" aria-pressed="${watch.has(s.key)}" aria-label="${watch.has(s.key) ? "Remove" : "Add"} ${esc(s.tv || s.file)} ${watch.has(s.key) ? "from" : "to"} watchlist">${watch.has(s.key) ? "★" : "☆"}</button></td>`;
 function toggleWatch(key) {
   watch.has(key) ? watch.delete(key) : watch.add(key);
   try { localStorage.setItem(WKEY, JSON.stringify([...watch])); } catch { /* not saved */ }
@@ -74,8 +80,8 @@ function toggleWatch(key) {
 }
 function renderWatch() {
   const list = ALL.filter((s) => watch.has(s.key));
-  $("wlist").innerHTML = list.length ? list.map((s) => `<div class="wl"><span><b>${s.tv || s.file}</b> ${pct(s.x.chg?.["1D"], 1)}<br><small>${s.name}</small></span>` +
-    `<button class="star on" data-star="${s.key}" aria-label="Remove ${s.tv || s.file} from watchlist">★</button></div>`).join("")
+  $("wlist").innerHTML = list.length ? list.map((s) => `<div class="wl" data-f="${s.i}" title="Open chart"><span><b>${esc(s.tv || s.file)}</b> ${pct(s.x.chg?.["1D"], 1)}<br><small>${esc(s.name)}</small></span>` +
+    `<button class="star on" data-star="${esc(s.key)}" aria-label="Remove ${esc(s.tv || s.file)} from watchlist">★</button></div>`).join("")
     : `<div class="wl muted">Star a symbol in the filter console to add it here.</div>`;
 }
 
@@ -88,7 +94,7 @@ function heatVal(s) {
   if (!c) return !HEAT || heatI === HEAT.dates.length - 1 ? s.x.chg?.[heatP] ?? null : null;
   const y = HEAT.dates[heatI].slice(0, 4);
   const j = heatP === "YTD" ? HEAT.dates.findLastIndex((t) => t.slice(0, 4) < y) : heatI - HEAT_BACK[heatP];
-  return j >= 0 && c[heatI] != null && c[j] != null ? (c[heatI] / c[j] - 1) * 100 : null;
+  return j >= 0 && c[heatI] != null && c[j] != null && c[j] > 0 ? (c[heatI] / c[j] - 1) * 100 : null;
 }
 function setHeatDay(i) {
   heatI = Math.max(+$("heatSlider").min, Math.min(HEAT.dates.length - 1, i));
@@ -116,9 +122,18 @@ function renderHeat() {
   for (const s of ALL) if (s.type === "etf") (byCat[s.category] ??= []).push(s);
   const v = heatVal;
   $("hLo").textContent = `−${HEAT_CAP[heatP]}%`; $("hHi").textContent = `+${HEAT_CAP[heatP]}%`;
-  $("heat").innerHTML = Object.keys(byCat).sort().map((c) => `<div><div class="hcat">${c}</div><div class="hgrid">` +
-    byCat[c].sort((a, b) => (v(b) ?? -1e9) - (v(a) ?? -1e9)).map((s) => `<button class="tile" data-f="${s.i}" style="background:${heatColor(v(s))}" title="${s.name}: open chart">` +
-      `<b>${(s.tv || s.file).split(":").pop()}</b>${v(s) == null ? "–" : (v(s) > 0 ? "+" : "") + v(s).toFixed(2) + "%"}</button>`).join("") + `</div></div>`).join("");
+  const fmtTile = (val) => {
+    if (val == null) return "–";
+    const r = Math.round(val * 100) / 100;
+    const x = Object.is(r, -0) || r === 0 ? 0 : r;
+    return `${x > 0 ? "+" : ""}${x.toFixed(2)}%`;
+  };
+  $("heat").innerHTML = Object.keys(byCat).sort().map((c) => `<div><div class="hcat">${esc(c)}</div><div class="hgrid">` +
+    byCat[c].sort((a, b) => (v(b) ?? -1e9) - (v(a) ?? -1e9)).map((s) => {
+      const val = v(s);
+      return `<button class="tile" data-f="${s.i}" style="background:${heatColor(val)}" title="${esc(s.name)}: open chart">` +
+        `<b>${esc((s.tv || s.file).split(":").pop())}</b>${fmtTile(val)}</button>`;
+    }).join("") + `</div></div>`).join("");
 }
 
 function ensureChart() {
@@ -135,8 +150,8 @@ function ensureChart() {
 
 function showTV(s) {
   $("tv").innerHTML = "";
-  if (tab !== "tv" || !s.tv || typeof TradingView === "undefined") return;
-  new TradingView.widget({ container_id: "tv", autosize: true, symbol: s.tv, interval: "D", style: "8", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  if (tab !== "tv" || !s?.tv || typeof TradingView === "undefined") return;
+  new TradingView.widget({ container_id: "tv", autosize: true, symbol: s.tv, interval: chartTf, style: "8", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     studies: [{ id: "MAExp@tv-basicstudies", inputs: { length: 200 } }, { id: "MAExp@tv-basicstudies", inputs: { length: 300 } }] });
 }
 
@@ -147,7 +162,13 @@ async function select(s) {
   $("symTbl").innerHTML = "";
   $("trades").innerHTML = "<tr><td>Loading prices…</td></tr>";
   showTV(s);
-  try { rawCache[s.key] ??= await (await fetch(s.url)).json(); } catch (e) { $("trades").innerHTML = `<tr><td>Could not load ${s.file}: ${e.message}</td></tr>`; return; }
+  try {
+    if (!rawCache[s.key]) {
+      const res = await fetch(s.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      rawCache[s.key] = await res.json();
+    }
+  } catch (e) { $("trades").innerHTML = `<tr><td>Could not load ${esc(s.file)}: ${esc(e.message)}</td></tr>`; return; }
   if (current !== s) return;
   drawSymbol(s);
 }
@@ -156,16 +177,18 @@ function drawSymbol(s) {
   // stock files carry full-history W / M candles
   const raw = rawCache[s.key], d = chartTf === "D" ? raw : raw[chartTf] ?? resample(raw, chartTf), daily = chartTf === "D", unit = TF_UNIT[chartTf];
   const r = runStrategy(d), c = ensureChart();
-  const symStats = (ev) => { const h = {};
+  const symStats = (ev, label) => { const h = {};
   for (const [k, n] of Object.entries(HORIZONS)) {
     const v = ev.filter((e) => e[k] != null), x = v.map((e) => e[k] * 100).sort((a, b) => a - b);
     h[k] = { n: v.length, avg: x.length ? x.reduce((a, b) => a + b, 0) / x.length : null, median: x.length ? (x[(x.length - 1) >> 1] + x[x.length >> 1]) / 2 : null,
       win: x.length ? x.filter((y) => y > 0).length / x.length * 100 : null, stopped: v.length ? v.filter((e) => e.stopDay !== null && e.stopDay <= n).length / v.length * 100 : null };
   }
-  return [`${ev[0]?.dir === "short" ? "Shorts" : "Longs"}: ${ev.length} signals, ${(ev.filter((e) => e.stopDay !== null).length / (ev.length || 1) * 100).toFixed(1)}% ever stopped`, h]; };
+  return [`${label}: ${ev.length} signals, ${(ev.filter((e) => e.stopDay !== null).length / (ev.length || 1) * 100).toFixed(1)}% ever stopped`, h]; };
   const L = r.events.filter((e) => e.dir === "long"), Sh = r.events.filter((e) => e.dir === "short");
   // return columns are in trading days, so only meaningful on daily candles
-  $("symTbl").innerHTML = daily ? horizonTable([symStats(L), symStats(Sh)]).replace("Longs: undefined", "Longs").replace("Shorts: undefined", "Shorts")
+  $("symTbl").innerHTML = d.close.length <= WARMUP
+    ? `<tr><td class="muted">Only ${d.close.length} ${TF_NAME[chartTf]} candles — need ${WARMUP + 1} for EMA 300 signals.</td></tr>`
+    : daily ? horizonTable([symStats(L, "Longs"), symStats(Sh, "Shorts")])
     : `<tr><td class="muted">${TF_NAME[chartTf][0].toUpperCase() + TF_NAME[chartTf].slice(1)} candles: ${L.length} long and ${Sh.length} short signals. Return columns are shown on daily candles only.</td></tr>`;
   const pts = (arr) => d.dates.map((t, i) => ({ time: t, value: arr[i] }));
   c.price.setData(d.dates.map((t, i) => ({ time: t, open: r.ho[i], close: r.hc[i], // Heikin Ashi candles: what the decisions use
@@ -221,7 +244,7 @@ function renderWeek() {
   $("weekTitle").textContent = `Week ${calWeek}, ${calYear} (${md(mon)} – ${md(new Date(mon.getTime() + 4 * DAY))}): ${list.length} signal${list.length === 1 ? "" : "s"}`;
   $("weekTbl").innerHTML = list.length ? `<tr><th>Date</th><th>Symbol</th><th>Name</th><th>Category</th><th>Side</th>${H.map((h) => `<th>${h}</th>`).join("")}<th>Stopped after</th></tr>` +
     list.map((e) => { const s = ALL[e[1]];
-      return `<tr data-f="${s.i}" title="Open chart"><td>${e[0]}</td><td>${s.tv || s.file}</td><td>${s.name}</td><td>${s.category}</td>` +
+      return `<tr data-f="${s.i}" title="Open chart"><td>${e[0]}</td><td>${esc(s.tv || s.file)}</td><td>${esc(s.name)}</td><td>${esc(s.category)}</td>` +
         `<td class="${e[2] === 1 ? "pos" : "neg"}">${e[2] === 1 ? "long" : "short"}</td>${H.map((h, k) => `<td>${e[3 + k] == null ? "–" : pct(e[3 + k], 1)}</td>`).join("")}` +
         `<td>${e[3 + H.length] == null ? "not stopped" : e[3 + H.length] + " d"}</td></tr>`; }).join("")
     : `<tr><td class="muted">No signals this week.</td></tr>`;
@@ -239,7 +262,7 @@ function renderWeek() {
   ALL = [...S.symbols.map((s, i) => ({ ...s, type: "etf", x: SCR[i], url: DATA + s.file })),
     ...STK.map((s) => ({ type: "stock", category: "US Stock", ...s, url: BASE + "stocks/" + s.file }))];
   ALL.forEach((s, i) => { s.i = i; s.key = s.type + ":" + s.file; });
-  $("fCat").innerHTML += [...new Set(ALL.map((s) => s.category))].sort().map((c) => `<option>${c}</option>`).join("");
+  $("fCat").innerHTML += [...new Set(ALL.map((s) => s.category))].sort().map((c) => `<option>${esc(c)}</option>`).join("");
   if (HEAT) {
     $("heatSlider").min = Math.min(HEAT_BACK["1Y"], HEAT.dates.length - 1); $("heatSlider").max = HEAT.dates.length - 1;
     $("heatSlider").addEventListener("input", (e) => setHeatDay(+e.target.value));
@@ -253,6 +276,7 @@ function renderWeek() {
     document.querySelectorAll("#heatTabs button").forEach((x) => x.classList.toggle("on", x === b)); renderHeat(); });
   const openRow = (e) => { const el = e.target.closest("[data-f]"); if (!el) return; select(ALL[+el.dataset.f]); $("symTitle").scrollIntoView({ behavior: "smooth" }); };
   $("heat").addEventListener("click", openRow);
+  $("wlist").addEventListener("click", openRow);
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-star]"); if (b) { e.stopPropagation(); toggleWatch(b.dataset.star); } }, true);
   renderScreener();
   document.querySelector(".console").addEventListener("input", renderScreener);
@@ -266,10 +290,12 @@ function renderWeek() {
     if (!e.target.closest("tr[data-f]")) return; setChartTf(tf); openRow(e); });
   $("scrTbl").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(e); } });
   $("chartTf").addEventListener("click", (e) => { const b = e.target.closest("button[data-ctf]"); if (!b || !current) return;
-    setChartTf(b.dataset.ctf); if (rawCache[current.key]) drawSymbol(current); });
+    setChartTf(b.dataset.ctf); if (tab === "tv") showTV(current); if (rawCache[current.key]) drawSymbol(current); });
   for (const e of EV) { const k = isoWeek(e[0]).join("-"); if (!byWeek.has(k)) byWeek.set(k, []); byWeek.get(k).push(e); }
-  [calYear, calWeek] = isoWeek(EV.at(-1)[0]);
-  renderCal();
+  if (EV.length) {
+    [calYear, calWeek] = isoWeek(EV.at(-1)[0]);
+    renderCal();
+  }
   $("calYear").addEventListener("change", (e) => { calYear = +e.target.value; calWeek = 1; renderCal(); });
   const stepYear = (d) => { const ys = [...$("calYear").options].map((o) => +o.value); const i = ys.indexOf(calYear) - d;
     if (i >= 0 && i < ys.length) { calYear = ys[i]; calWeek = 1; renderCal(); } };

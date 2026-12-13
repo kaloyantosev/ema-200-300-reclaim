@@ -4,3 +4,4 @@ signal_mail_preview.html
 out/
 stocks.json
 heat.json
+__pycache__/
