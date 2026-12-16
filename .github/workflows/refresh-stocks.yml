@@ -1,14 +1,13 @@
-name: Refresh stock data
+name: Refresh stock screener
 
-# Weekdays 07:00 UTC, an hour after sector-terminal refreshes the ETF prices. "Run workflow" runs it now.
-# Publishes to the orphan `data` branch (force-pushed, one commit, so price history never piles up in git).
+# Runs weekdays during and after US market hours (15:00, 18:00, 21:30 UTC).
+# Publishes screener_data.json to the orphan `data` branch so the live Vercel site updates automatically.
 on:
   schedule:
-    - cron: '0 7 * * 2-6'
+    - cron: '0 15 * * 1-5'
+    - cron: '0 18 * * 1-5'
+    - cron: '30 21 * * 1-5'
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [build.mjs, strategy.js, scripts/fetch_stocks.py, .github/workflows/refresh-stocks.yml]
 
 concurrency: refresh-stocks
 
@@ -18,25 +17,22 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: pip install yfinance pandas
-      - run: python scripts/fetch_stocks.py out/stocks
-      - run: STOCKS=out/stocks node build.mjs
+      - run: pip install yfinance pandas numpy requests
+      - run: |
+          mkdir -p out
+          python scripts/scan_ema_tmeo.py out/screener_data.json
       - name: Publish data branch
         run: |
-          cp summary.json events.json screener.json stocks.json heat.json out/
           cd out
           git init -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "data: $(node -p "require('./summary.json').asOf")"
+          git add screener_data.json
+          git commit -q -m "data: $(python -c "import json; d=json.load(open('screener_data.json')); print(d['latestDate'], d['generatedAt'])")"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data

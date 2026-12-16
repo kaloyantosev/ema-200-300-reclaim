@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EMA 200/300 Reclaim Terminal</title>
+<title>Stock EMA 65/300 &amp; TMEO Screener</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -17,14 +17,15 @@
   --fg: #18181b;
   --muted: #71717a;
   --accent: #2563eb;
+  --accent-bg: rgba(37, 99, 235, 0.09);
+  --accent-bd: rgba(37, 99, 235, 0.25);
   --pos: #059669;
   --pos-bg: rgba(5, 150, 105, 0.10);
   --pos-bd: rgba(5, 150, 105, 0.28);
   --neg: #dc2626;
   --neg-bg: rgba(220, 38, 38, 0.10);
-  --neg-bd: rgba(220, 38, 38, 0.28);
-  --e200: #f59e0b;
-  --e300: #a855f7;
+  --warn: #d97706;
+  --warn-bg: rgba(217, 119, 6, 0.10);
   --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
@@ -33,52 +34,51 @@
   :root:not([data-theme="light"]) {
     --bg: #0c0c0e;
     --surface: #16161a;
-    --bg-subtle: rgba(12, 12, 14, 0.55);
+    --bg-subtle: rgba(255, 255, 255, 0.03);
     --line: #2a2a30;
     --line-soft: rgba(42, 42, 48, 0.65);
     --fg: #ececf0;
     --muted: #91919b;
     --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.12);
+    --accent-bd: rgba(96, 165, 250, 0.30);
     --pos: #34d399;
     --pos-bg: rgba(52, 211, 153, 0.11);
     --pos-bd: rgba(52, 211, 153, 0.30);
     --neg: #f87171;
     --neg-bg: rgba(248, 113, 113, 0.11);
-    --neg-bd: rgba(248, 113, 113, 0.30);
-    --e200: #f59e0b;
-    --e300: #a855f7;
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.11);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0c0c0e;
   --surface: #16161a;
-  --bg-subtle: rgba(12, 12, 14, 0.55);
+  --bg-subtle: rgba(255, 255, 255, 0.03);
   --line: #2a2a30;
   --line-soft: rgba(42, 42, 48, 0.65);
   --fg: #ececf0;
   --muted: #91919b;
   --accent: #60a5fa;
+  --accent-bg: rgba(96, 165, 250, 0.12);
+  --accent-bd: rgba(96, 165, 250, 0.30);
   --pos: #34d399;
   --pos-bg: rgba(52, 211, 153, 0.11);
   --pos-bd: rgba(52, 211, 153, 0.30);
   --neg: #f87171;
   --neg-bg: rgba(248, 113, 113, 0.11);
-  --neg-bd: rgba(248, 113, 113, 0.30);
-  --e200: #f59e0b;
-  --e300: #a855f7;
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.11);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-@media (min-width: 1024px) { html { font-size: 16px; } }
 body {
   margin: 0;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   background: var(--bg);
   color: var(--fg);
-  font: 14px/1.45 var(--font-sans);
+  font: 13px/1.45 var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 .mono { font-family: var(--font-mono); }
@@ -87,752 +87,403 @@ body {
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
 
-/* Top institutional terminal bar (matches COT Positioning Terminal) */
 .topbar {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 .topbar-in {
-  max-width: 1520px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 0 20px;
-  height: 48px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  text-decoration: none;
-  color: var(--fg);
   font-weight: 600;
+  font-size: 14px;
   letter-spacing: -0.01em;
 }
 .brand-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 2px 7px;
   border: 1px solid var(--line);
   background: var(--bg);
-  border-radius: 4px;
-  padding: 2px 6px;
+  border-radius: 5px;
   font: 600 11px/1.2 var(--font-mono);
-  letter-spacing: 0.06em;
+  color: var(--accent);
 }
-.topnav {
+.top-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
-  font: 11px/1.2 var(--font-mono);
+  gap: 12px;
+  font-size: 12px;
   color: var(--muted);
+  flex-wrap: wrap;
 }
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--pos);
-  display: inline-block;
-  flex-shrink: 0;
-}
-.nav-status {
-  display: none;
-  align-items: center;
-  gap: 8px;
-}
-@media (min-width: 768px) { .nav-status { display: inline-flex; } }
-.nav-sep { color: var(--line); }
-.btn-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.theme-btn {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--fg);
-  padding: 5px 10px;
-  border-radius: 5px;
-  text-decoration: none;
-  font: 500 11px/1.2 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  transition: border-color .15s, color .15s;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
 }
-.btn-refresh:hover { border-color: var(--accent); color: var(--accent); }
-.btn-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-btn:hover { border-color: var(--muted); }
 
-/* Main container (matches COT max-w-[1520px]) */
-main {
-  flex: 1;
-  width: 100%;
-  max-width: 1520px;
+.wrap {
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 24px 20px 40px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
-  gap: 20px;
-  align-items: start;
+  padding: 16px 20px 40px;
 }
-main > section, main > aside { min-width: 0; }
-@media (max-width: 1020px) {
-  main { grid-template-columns: 1fr; padding: 18px 14px 32px; }
-  .topbar-in { padding: 0 14px; }
-  #watch { position: static; max-height: none; }
-}
-.stack { display: flex; flex-direction: column; gap: 20px; }
 
-/* Terminal cards */
-.panel {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  overflow: hidden;
-}
-.panel-head {
+.controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 20px;
 }
-.panel-title {
-  margin: 0;
-  font-size: 14px;
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 12px;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+.seg button.active {
+  background: var(--accent-bg);
+  color: var(--accent);
   font-weight: 600;
+}
+.ctrl-input, .ctrl-select {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: 12px var(--font-sans);
+  outline: none;
+}
+.ctrl-input:focus, .ctrl-select:focus { border-color: var(--accent); }
+.ctrl-input { width: 185px; }
+.ctrl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+}
+.rule-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line-soft);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.rule-pill strong { color: var(--fg); font-weight: 600; }
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 22px 0 10px;
+  flex-wrap: wrap;
+}
+.section-head:first-of-type { margin-top: 4px; }
+.section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
   letter-spacing: -0.01em;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.panel-idx {
-  font: 500 11px/1 var(--font-mono);
-  color: var(--muted);
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
 }
-.panel-body { padding: 14px 16px; }
-
-/* Telemetry Hero Banner (exact COT visual grammar) */
-.hero-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px;
-}
-.eyebrow {
-  font: 500 11px/1.3 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.hero-title {
-  margin: 4px 0 0;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.hero-sub {
-  margin: 4px 0 0;
-  font: 12px/1.4 var(--font-mono);
-  color: var(--muted);
-}
-.telemetry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-}
-.kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(70px, auto));
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  overflow: hidden;
-  font-family: var(--font-mono);
-}
-.kpi-cell {
-  padding: 6px 12px;
-  border-left: 1px solid var(--line);
-}
-.kpi-cell:first-child { border-left: 0; }
-.kpi-lbl {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.kpi-val {
-  margin-top: 2px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.mix-wrap {
-  min-width: 175px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mix-labels {
-  display: flex;
-  justify-content: space-between;
-  font: 10px/1 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.mix-bar {
-  display: flex;
-  height: 8px;
-  width: 100%;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--line);
-}
-.mix-up { background: var(--pos); }
-.mix-mid { background: rgba(145, 145, 155, 0.35); }
-.mix-dn { background: var(--neg); }
-
-/* Actionable ETF Signal Strip (mirrors COT Accumulation / Distribution ticker strip) */
-.sig-strip {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-top: 1px solid var(--line);
-  background: var(--bg-subtle);
-}
-@media (max-width: 768px) { .sig-strip { grid-template-columns: 1fr; } }
-.sig-col {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
+.dot-both { background: var(--pos); }
+.dot-65 { background: var(--accent); }
+.section-sub {
   font-size: 12px;
+  color: var(--muted);
 }
-.sig-col + .sig-col { border-left: 1px solid var(--line); }
-@media (max-width: 768px) { .sig-col + .sig-col { border-left: 0; border-top: 1px solid var(--line); } }
-.sig-lbl {
-  margin-right: 4px;
-  font: 600 10px/1 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.pill-sig {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 4px;
-  padding: 2px 7px;
-  font: 500 11px/1.3 var(--font-mono);
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: filter .12s;
-}
-.pill-sig:hover { filter: brightness(1.12); }
-.pill-sig.long { border-color: var(--pos-bd); background: var(--pos-bg); color: var(--pos); }
-.pill-sig.short { border-color: var(--neg-bd); background: var(--neg-bg); color: var(--neg); }
 
-/* Filter console */
-.console {
+.grid-3 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px 18px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-subtle);
-}
-.fgroup {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: center;
-  font-size: 12.5px;
-}
-.flabel {
-  flex-basis: 100%;
-  font: 600 10px/1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--muted);
-}
-.console select, .console input[type=number], .console input[type=search] {
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-  padding: 4px 8px;
-  border-radius: 5px;
-  font: 12px/1.3 var(--font-mono);
-}
-.console input[type=checkbox], .console input[type=radio] { accent-color: var(--accent); }
-.console :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Segmented terminal tabs */
-.tabs { display: inline-flex; align-items: center; gap: 3px; }
-.tabs button {
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--muted);
-  padding: 4px 9px;
-  border-radius: 5px;
-  cursor: pointer;
-  font: 500 11px/1.3 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  transition: background .12s, color .12s, border-color .12s;
-}
-.tabs button:hover { color: var(--fg); }
-.tabs button.on {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
-}
-
-/* Institutional tables (matches COT Overview table) */
-.wrap { overflow-x: auto; }
-.scr-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  font: 11px/1.3 var(--font-mono);
-  color: var(--muted);
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-th, td {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--line-soft);
-  text-align: right;
-  white-space: nowrap;
-  font-size: 13px;
-}
-th:first-child, td:first-child { text-align: left; }
-th {
-  font: 500 11px/1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  background: var(--bg-subtle);
-  border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-#scrTbl th[data-k] { cursor: pointer; user-select: none; }
-#scrTbl th[data-k]:hover { color: var(--fg); }
-#scrTbl th[data-k]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#scrTbl td:nth-child(-n+4), #scrTbl th:nth-child(-n+4) { text-align: left; }
-#scrTbl tr[data-f], #weekTbl tr[data-f] { cursor: pointer; transition: background .1s; }
-#scrTbl tr[data-f]:hover, #weekTbl tr[data-f]:hover { background: var(--bg-subtle); }
-#weekTbl td:nth-child(-n+4), #weekTbl th:nth-child(-n+4) { text-align: left; }
-
-.ticker-box {
-  display: inline-block;
-  min-width: 56px;
-  text-align: center;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  border-radius: 4px;
-  padding: 1px 6px;
-  font: 600 11px/1.4 var(--font-mono);
-  color: var(--fg);
-}
-tr[data-f]:hover .ticker-box { border-color: var(--accent); color: var(--accent); }
-.phase-tag {
-  display: inline-block;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font: 500 11px/1.3 var(--font-mono);
-  text-transform: uppercase;
-  border: 1px solid transparent;
-}
-.phase-tag.long { border-color: var(--pos-bd); background: var(--pos-bg); color: var(--pos); }
-.phase-tag.short { border-color: var(--neg-bd); background: var(--neg-bg); color: var(--neg); }
-.phase-tag.none { color: var(--muted); }
-.type-tag {
-  display: inline-block;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  border-radius: 3px;
-  padding: 0 5px;
-  font: 500 10px/1.4 var(--font-mono);
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* Chart area */
-#chart, #tv {
-  height: 460px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  margin-top: 10px;
-  overflow: hidden;
-}
-.chart-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  font: 11px/1.3 var(--font-mono);
-  color: var(--muted);
-  margin-top: 8px;
 }
-.tv-ext {
-  color: var(--muted);
-  text-decoration: none;
-  font: 500 11px/1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+@media (max-width: 1180px) {
+  .grid-3 { grid-template-columns: 1fr; }
 }
-.tv-ext:hover { color: var(--accent); }
 
-/* Watchlist right rail */
-#watch {
-  position: sticky;
-  top: 16px;
-  max-height: calc(100vh - 32px);
+.box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
   overflow: hidden;
+  min-height: 220px;
 }
-#watch h2 {
-  margin: 0;
+.box-head {
   padding: 11px 14px;
   border-bottom: 1px solid var(--line);
-  font: 600 11px/1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   background: var(--bg-subtle);
 }
-#wlist { overflow-y: auto; }
-.wl {
+.box-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px 8px 14px;
-  border-top: 1px solid var(--line-soft);
-  font-size: 12.5px;
+  min-width: 0;
 }
-.wl:first-of-type { border-top: 0; }
-.wl[data-f] { cursor: pointer; transition: background .1s; }
-.wl[data-f]:hover { background: var(--bg-subtle); }
-.wl > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wl small { color: var(--muted); font-size: 11px; }
-.star { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; }
-.star.on { color: #f59e0b; }
-.star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
-
-/* Heatmap */
-#heat { display: flex; flex-direction: column; gap: 12px; }
-.hcat {
-  font: 600 10.5px/1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  margin-bottom: 5px;
-}
-.hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 4px; }
-.tile {
-  border: 0;
-  border-radius: 4px;
-  padding: 7px 4px;
-  color: #fff;
-  font: 500 11px/1.3 var(--font-mono);
-  cursor: pointer;
-  text-align: center;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
-  transition: transform .08s, filter .12s;
-}
-.tile:hover { filter: brightness(1.08); }
-.tile b { display: block; font-size: 12px; font-weight: 600; }
-.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hscale { display: inline-flex; align-items: center; gap: 6px; font: 11px/1 var(--font-mono); color: var(--muted); }
-.hscale i { width: 140px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, #dc2626, #7f1d1d, #3a3d47, #065f46, #10b981); }
-
-/* Calendar */
-.calbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.calbar select, .calbar button {
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-  padding: 4px 9px;
+.tf-badge {
+  font: 600 11px/1 var(--font-mono);
+  padding: 4px 7px;
   border-radius: 5px;
-  font: 500 11px/1.3 var(--font-mono);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+}
+.count-badge {
+  font: 600 11px/1 var(--font-mono);
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: var(--pos-bg);
+  color: var(--pos);
+  border: 1px solid var(--pos-bd);
+}
+.box-65 .count-badge {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: var(--accent-bd);
+}
+.box-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.box-sort {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font: 11px var(--font-sans);
   cursor: pointer;
 }
-.calbar button:hover { border-color: var(--muted); }
-#calGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
-.wk {
+
+.table-scroll {
+  overflow-y: auto;
+  max-height: 460px;
+  flex: 1;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  z-index: 2;
+}
+thead th.r, tbody td.r { text-align: right; }
+tbody tr {
+  border-bottom: 1px solid var(--line-soft);
+}
+tbody tr:last-child { border-bottom: 0; }
+tbody tr:hover { background: var(--bg-subtle); }
+tbody td {
+  padding: 7px 10px;
+  vertical-align: middle;
+}
+.sym-cell {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 1px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-  padding: 5px 7px;
-  border-radius: 5px;
-  cursor: pointer;
-  font: 11px/1.3 var(--font-mono);
-  text-align: left;
+  min-width: 0;
 }
-.wk span { color: var(--muted); font-size: 10px; }
-.wk i { font-style: normal; font-variant-numeric: tabular-nums; }
-.wk.empty { opacity: 0.4; }
-.wk.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.wk:focus-visible, .calbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* Terminal footer (matches COT Positioning Terminal) */
-footer {
-  border-top: 1px solid var(--line);
-  font: 11px/1.4 var(--font-mono);
-  color: var(--muted);
-}
-.footer-in {
-  max-width: 1520px;
-  margin: 0 auto;
-  padding: 16px 20px;
+.sym-row {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.sym-link {
+  font: 600 12.5px var(--font-mono);
+  color: var(--fg);
+  text-decoration: none;
+}
+.sym-link:hover { color: var(--accent); text-decoration: underline; }
+.today-tag {
+  font: 600 9.5px/1 var(--font-mono);
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--pos-bg);
+  color: var(--pos);
+  border: 1px solid var(--pos-bd);
+}
+.sym-name {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 145px;
+}
+.tmeo-pill {
+  display: inline-block;
+  font: 600 11px/1.1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+.tmeo-pill.near {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
+}
+.time-cell {
+  font: 11px var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.foot {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
-footer a { color: var(--muted); text-decoration: none; }
-footer a:hover { color: var(--fg); }
 </style>
 </head>
 <body>
-
 <header class="topbar">
   <div class="topbar-in">
-    <a class="brand" href="#">
-      <span class="brand-badge">EMA</span>
-      <span>200/300 Reclaim Terminal</span>
-    </a>
-    <nav class="topnav">
-      <span class="nav-status" id="navStatus">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span id="navMeta">LOADING…</span>
-      </span>
-      <a class="btn-refresh" href="https://github.com/kaloyantosev/ema-200-300-reclaim/actions/workflows/refresh-stocks.yml" target="_blank" rel="noopener" title="Opens GitHub Actions: click Run workflow (updates in ~15 min)">&#x27F3; Refresh</a>
-    </nav>
+    <div class="brand">
+      <span class="brand-badge">EMA 65/300</span>
+      <span>Stock Cross Screener &middot; TMEO &le; 40</span>
+    </div>
+    <div class="top-meta">
+      <span id="metaLine">Loading scan data...</span>
+      <button id="themeBtn" class="theme-btn" type="button">Theme</button>
+    </div>
   </div>
 </header>
 
-<main>
-  <section class="stack">
-    <!-- Institutional Telemetry Banner -->
-    <div class="panel">
-      <div class="hero-top">
-        <div>
-          <div class="eyebrow">Heikin Ashi EMA 200 / 300 Staggered Cross · ETFs &amp; US Equities</div>
-          <h1 class="hero-title">Cross-Market Reclaim Monitor</h1>
-          <div class="hero-sub" id="sub">Loading universe…</div>
-        </div>
-        <div class="telemetry">
-          <div class="kpi-strip num">
-            <div class="kpi-cell">
-              <div class="kpi-lbl">Above</div>
-              <div class="kpi-val pos" id="kpiAbove">–</div>
-            </div>
-            <div class="kpi-cell">
-              <div class="kpi-lbl">Between</div>
-              <div class="kpi-val" id="kpiMid">–</div>
-            </div>
-            <div class="kpi-cell">
-              <div class="kpi-lbl">Below</div>
-              <div class="kpi-val neg" id="kpiBelow">–</div>
-            </div>
-          </div>
-          <div class="mix-wrap">
-            <div class="mix-labels">
-              <span>ETF Regime Mix</span>
-              <span class="num" id="kpiDate">–</span>
-            </div>
-            <div class="mix-bar" aria-hidden="true">
-              <div class="mix-up" id="mixUp" style="width:0%"></div>
-              <div class="mix-mid" id="mixMid" style="width:0%"></div>
-              <div class="mix-dn" id="mixDn" style="width:0%"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Actionable Recent ETF Signal Ticker Strip -->
-      <div class="sig-strip">
-        <div class="sig-col" id="sigLongs">
-          <span class="sig-lbl pos">ETF Longs (≤5D)</span>
-          <span class="mono muted" style="font-size:11px">LOADING…</span>
-        </div>
-        <div class="sig-col" id="sigShorts">
-          <span class="sig-lbl neg">ETF Shorts (≤5D)</span>
-          <span class="mono muted" style="font-size:11px">LOADING…</span>
-        </div>
-      </div>
+<main class="wrap">
+  <section class="controls" aria-label="Screener filters">
+    <div class="seg" role="group" aria-label="Time window">
+      <button id="winWeek" class="active" type="button">Today + This Week</button>
+      <button id="winToday" type="button">Today Only</button>
     </div>
-
-    <!-- 01 · Filter Console & Screener Table -->
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title"><span class="panel-idx">01</span> Filter Console &amp; Screener</h2>
-        <div class="tabs" id="tfTabs" role="group" aria-label="Screener timeframe">
-          <button data-tf="D" class="on">Daily</button>
-          <button data-tf="W">Weekly</button>
-          <button data-tf="M">Monthly</button>
-        </div>
-      </div>
-      <div class="console" role="search" aria-label="Filter indexes and stocks">
-        <div class="fgroup"><span class="flabel">Universe</span>
-          <label><input type="radio" name="kind" value="" checked> All</label>
-          <label><input type="radio" name="kind" value="etf"> ETFs / Indexes</label>
-          <label><input type="radio" name="kind" value="stock"> US Stocks</label>
-        </div>
-        <div class="fgroup"><span class="flabel">HA Close vs EMA 200 / 300</span>
-          <label><input type="radio" name="pos" value="" checked> Any</label>
-          <label><input type="radio" name="pos" value="A"> Above both</label>
-          <label><input type="radio" name="pos" value="B"> Below both</label>
-          <label><input type="radio" name="pos" value="3"> Above 200 only</label>
-          <label><input type="radio" name="pos" value="2"> Above 300 only</label>
-        </div>
-        <div class="fgroup"><label class="flabel" for="fSig">Last Signal</label>
-          <select id="fSig"><option value="">Any</option><option value="long">Long</option><option value="short">Short</option></select>
-          <label for="fAgo" class="muted">within</label>
-          <input id="fAgo" type="number" min="0" placeholder="any" style="width:66px">
-          <span class="tabs" id="agoUnit" role="group" aria-label="Unit"><button data-u="D" class="on">D</button><button data-u="W">W</button><button data-u="M">M</button></span>
-        </div>
-        <div class="fgroup"><label class="flabel" for="fArm">Armed &amp; Filter</label>
-          <select id="fArm"><option value="">Any armed</option><option value="L">Long armed</option><option value="S">Short armed</option></select>
-          <label><input type="checkbox" id="fFlat"> Hide flat / tangled</label>
-        </div>
-        <div class="fgroup"><label class="flabel" for="fCat">Category &amp; Search</label>
-          <select id="fCat"><option value="">All categories</option></select>
-          <input id="fq" type="search" placeholder="Ticker or name…" aria-label="Search symbol or name">
-        </div>
-      </div>
-      <div class="scr-bar" id="fCount" aria-live="polite">Loading…</div>
-      <div class="wrap" style="max-height:460px;overflow:auto"><table id="scrTbl"></table></div>
+    <input id="searchBox" class="ctrl-input" type="search" placeholder="Filter ticker or company...">
+    <select id="sectorSel" class="ctrl-select">
+      <option value="">All Sectors</option>
+    </select>
+    <select id="mcapSel" class="ctrl-select">
+      <option value="500">MCap &ge; $500M</option>
+      <option value="2000">MCap &ge; $2B</option>
+      <option value="10000">MCap &ge; $10B</option>
+      <option value="50000">MCap &ge; $50B</option>
+    </select>
+    <label class="ctrl-check">
+      <input id="stillAboveChk" type="checkbox">
+      <span>Still above EMA now</span>
+    </label>
+    <div class="rule-pill" id="ruleSummary">
+      <span>TMEO (20, 5) <strong>&le; 40</strong> on cross bar</span>
     </div>
-
-    <!-- 02 · Selected Symbol Chart & Trade Log (placed right under screener for fast workflow) -->
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title" id="symTitle"><span class="panel-idx">02</span> Symbol Chart</h2>
-        <div class="chart-controls">
-          <div class="tabs">
-            <button data-t="chart" class="on">Signal Chart</button>
-            <button data-t="tv">TradingView</button>
-          </div>
-          <div class="tabs" id="chartTf">
-            <button data-ctf="D" class="on">D</button>
-            <button data-ctf="W">W</button>
-            <button data-ctf="M">M</button>
-          </div>
-          <a id="tvlink" class="tv-ext" target="_blank" rel="noopener">TradingView ↗</a>
-        </div>
-      </div>
-      <div class="panel-body">
-        <div id="chart"></div>
-        <div id="tv" hidden></div>
-        <div class="legend">
-          <span>Heikin Ashi candles</span>
-          <span style="color:var(--e200)">━ EMA 200</span>
-          <span style="color:var(--e300)">━ EMA 300</span>
-          <span class="pos">▲ Long entry</span>
-          <span class="neg">▼ Short entry</span>
-          <span>● Stop hit</span>
-        </div>
-        <div class="wrap" style="margin-top:14px"><table id="symTbl"></table></div>
-        <h3 class="eyebrow" style="margin:18px 0 8px">Trade History</h3>
-        <div class="wrap" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px"><table id="trades"></table></div>
-      </div>
-    </div>
-
-    <!-- 03 · ETF Performance Heatmap -->
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title"><span class="panel-idx">03</span> ETF Performance Heatmap</h2>
-        <span class="hscale"><span id="hLo"></span><i></i><span id="hHi"></span></span>
-      </div>
-      <div class="panel-body">
-        <div class="calbar">
-          <div class="tabs" id="heatTabs" role="group" aria-label="Change period">
-            <button data-p="1D" class="on">1D</button>
-            <button data-p="1W">1W</button>
-            <button data-p="1M">1M</button>
-            <button data-p="3M">3M</button>
-            <button data-p="6M">6M</button>
-            <button data-p="YTD">YTD</button>
-            <button data-p="1Y">1Y</button>
-          </div>
-        </div>
-        <div class="calbar" id="heatDay">
-          <button id="heatPrev" aria-label="Previous day">◀</button>
-          <input type="range" id="heatSlider" step="1" aria-label="Heatmap day" style="flex:1;min-width:160px;accent-color:var(--accent)">
-          <button id="heatNext" aria-label="Next day">▶</button>
-          <button id="heatPlay">▶ Play</button>
-          <b class="mono" style="font-size:12px" id="heatDate" aria-live="polite"></b>
-        </div>
-        <div id="heat"></div>
-      </div>
-    </div>
-
-    <!-- 04 · Historical Signal Calendar -->
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title"><span class="panel-idx">04</span> Historical Signal Calendar</h2>
-        <span class="mono muted" style="font-size:11px" id="calInfo"></span>
-      </div>
-      <div class="panel-body">
-        <div class="calbar">
-          <label class="mono muted" style="font-size:11px" for="calYear">YEAR</label>
-          <select id="calYear"></select>
-          <button id="calPrev" aria-label="Previous year">◀</button>
-          <button id="calNext" aria-label="Next year">▶</button>
-        </div>
-        <div id="calGrid"></div>
-        <h3 class="eyebrow" id="weekTitle" style="margin:16px 0 8px">Week</h3>
-        <div class="wrap" style="max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:6px"><table id="weekTbl"></table></div>
-      </div>
-    </div>
-
-    <p class="mono muted" style="font-size:11px;margin:0">
-      Daily OHLC from Yahoo Finance (adjusted): sector ETFs from sector-terminal, plus full daily history for extra ETFs and ~4Y daily + full W/M history for US stocks on the data branch. Weekly EMA 300 needs ~6Y; monthly ~25Y. No costs included. Not investment advice.
-    </p>
   </section>
 
-  <aside id="watch" aria-label="Watchlist">
-    <h2>Watchlist</h2>
-    <div id="wlist"></div>
-  </aside>
+  <div class="section-head">
+    <h2 class="section-title"><span class="dot dot-both"></span> Crossed Above EMA 65 &amp; EMA 300</h2>
+    <span class="section-sub">Close crossed above both 65 EMA &amp; 300 EMA this week &middot; TMEO gray line &le; 40</span>
+  </div>
+  <section class="grid-3" id="rowBoth">
+    <div class="box" data-group="both" data-tf="1h"></div>
+    <div class="box" data-group="both" data-tf="4h"></div>
+    <div class="box" data-group="both" data-tf="1d"></div>
+  </section>
+
+  <div class="section-head">
+    <h2 class="section-title"><span class="dot dot-65"></span> Crossed Above EMA 65 Only</h2>
+    <span class="section-sub">Close crossed above 65 EMA (still below 300 EMA) this week &middot; TMEO gray line &le; 40</span>
+  </div>
+  <section class="grid-3" id="row65">
+    <div class="box box-65" data-group="ema65_only" data-tf="1h"></div>
+    <div class="box box-65" data-group="ema65_only" data-tf="4h"></div>
+    <div class="box box-65" data-group="ema65_only" data-tf="1d"></div>
+  </section>
+
+  <footer class="foot">
+    <span>Click any ticker to open its TradingView chart on that timeframe. Overbought crosses (TMEO &gt; 40) are excluded.</span>
+    <span id="footRight">Not investment advice.</span>
+  </footer>
 </main>
 
-<footer>
-  <div class="footer-in">
-    <span>DATA: YAHOO FINANCE (ADJUSTED) · HEIKIN ASHI EMA 200/300 · ACTION-ONLY ETF MAIL · NOT INVESTMENT ADVICE</span>
-    <a href="https://github.com/kaloyantosev/ema-200-300-reclaim" target="_blank" rel="noopener">GITHUB</a>
-  </div>
-</footer>
-
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="strategy.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
