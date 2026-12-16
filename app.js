@@ -1,6 +1,6 @@
 (() => {
   const DATA_BRANCH = "https://raw.githubusercontent.com/kaloyantosev/ema-200-300-reclaim/data";
-  const CACHE_KEY = "ha_ema_tmeo_v3";
+  const CACHE_KEY = "ha_ema_tmeo_v4";
 
   const TF_META = {
     "1h": { label: "1 Hour", tvInt: "60" },
@@ -394,7 +394,7 @@
       }
 
       const payload = {
-        v: 3,
+        v: 4,
         generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
         latestClosedDate: sess.latestClosedDate,
         weekStart: sess.weekStart,
@@ -434,7 +434,7 @@
   async function init() {
     let best = null;
     const consider = (d, tag) => {
-      if (!d || d.v !== 3) return;
+      if (!d || d.v !== 4) return;
       if (!best || (d.generatedAt || "") > (best.data.generatedAt || "")) {
         best = { data: d, tag };
         applyData(d, tag);
