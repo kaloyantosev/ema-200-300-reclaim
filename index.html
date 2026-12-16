@@ -534,7 +534,7 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
   <div class="topbar-in">
     <div class="brand">
       <span class="brand-badge">HA EMA 65/300</span>
-      <span>Stock Cross Screener &middot; TMEO &isin; [-40, +40]</span>
+      <span>Stock Cross Screener &middot; TMEO &plusmn;36</span>
     </div>
     <div class="top-right">
       <span id="metaLine">Loading...</span>
@@ -583,7 +583,7 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
 
   <div class="section-head">
     <h2 class="section-title"><span class="dot dot-both"></span> Crossed EMA 65 &amp; EMA 300 (Up / Down)</h2>
-    <span class="section-sub">Heikin Ashi close cleared BOTH EMA 65 &amp; EMA 300 by buffer (max 0.75&times;ATR14 or 0.75%/0.75%/1.0%) &middot; TMEO &isin; [-40, +40]</span>
+    <span class="section-sub">UP: EMA 65 &lt; EMA 300 &amp; climbs through both (TMEO &le; 36) &middot; DOWN: EMA 65 &gt; EMA 300 &amp; drops through both (TMEO &ge; -36) &middot; Buffer: max(0.75&times;ATR14, 0.75%/0.75%/1%)</span>
   </div>
   <section class="grid-3">
     <div class="box" data-group="both" data-tf="1h"></div>
@@ -593,7 +593,7 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
 
   <div class="section-head">
     <h2 class="section-title"><span class="dot dot-65"></span> Crossed EMA 65 Only (Up / Down)</h2>
-    <span class="section-sub">Heikin Ashi close cleared EMA 65 only by buffer (max 0.75&times;ATR14 or 0.75%/0.75%/1.0%, without Both) &middot; TMEO &isin; [-40, +40]</span>
+    <span class="section-sub">Heikin Ashi close cleared EMA 65 only by buffer (max 0.75&times;ATR14 or 0.75%/0.75%/1.0%, without Both) &middot; TMEO &le; 36 (Up) / &ge; -36 (Down)</span>
   </div>
   <section class="grid-3">
     <div class="box" data-group="ema65" data-tf="1h"></div>

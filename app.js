@@ -1,6 +1,6 @@
 (() => {
   const DATA_BRANCH = "https://raw.githubusercontent.com/kaloyantosev/ema-200-300-reclaim/data";
-  const CACHE_KEY = "ha_ema_tmeo_v4";
+  const CACHE_KEY = "ha_ema_tmeo_v5";
 
   const TF_META = {
     "1h": { label: "1 Hour", tvInt: "60" },
@@ -103,7 +103,7 @@
             const dirTag = r.dir === "U"
               ? '<span class="dir-tag dir-up">&#9650; UP</span>'
               : '<span class="dir-tag dir-dn">&#9660; DN</span>';
-            const tmeoCls = Math.abs(r.tmeo) >= 30 ? "tmeo-pill near" : "tmeo-pill";
+            const tmeoCls = Math.abs(r.tmeo) >= 28 ? "tmeo-pill near" : "tmeo-pill";
             const tip = `HA Cross ${r.dir === "U" ? "UP" : "DOWN"} | Cross TMEO: ${r.tmeo} | Current TMEO: ${r.tmeoNow ?? "—"} | EMA65: ${r.e65} | EMA300: ${r.e300} | ${r.sec}`;
             return `<tr>
               <td>
@@ -133,7 +133,7 @@
         <div class="box-title-wrap">
           <span class="tf-badge">${meta.label}</span>
           <span class="count-badge">${filtered.length}</span>
-          <span class="box-sub" title="Crosses excluded because TMEO exceeded ±40">${excl} TMEO excl</span>
+          <span class="box-sub" title="Crosses excluded because TMEO > +36 (Up) or < -36 (Down)">${excl} TMEO excl</span>
         </div>
         <select class="box-sort" aria-label="Sort ${meta.label}">
           <option value="recent"${state.sortBy[key] === "recent" ? " selected" : ""}>Recent</option>
@@ -394,14 +394,14 @@
       }
 
       const payload = {
-        v: 4,
+        v: 5,
         generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
         latestClosedDate: sess.latestClosedDate,
         weekStart: sess.weekStart,
         todayET: sess.todayET,
         marketClosedToday: sess.marketClosedToday,
         minMarketCapM: 500,
-        tmeoLimit: 40,
+        tmeoLimit: 36,
         universeCount: total,
         scanned,
         filteredByTmeo: { both: filtBoth, ema65: filt65 },
@@ -434,7 +434,7 @@
   async function init() {
     let best = null;
     const consider = (d, tag) => {
-      if (!d || d.v !== 4) return;
+      if (!d || d.v !== 5) return;
       if (!best || (d.generatedAt || "") > (best.data.generatedAt || "")) {
         best = { data: d, tag };
         applyData(d, tag);

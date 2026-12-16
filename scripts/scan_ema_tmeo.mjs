@@ -116,7 +116,7 @@ async function main() {
   }
 
   const payload = {
-    v: 4,
+    v: 5,
     generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
     latestClosedDate: sess.latestClosedDate,
     weekStart: sess.weekStart,
