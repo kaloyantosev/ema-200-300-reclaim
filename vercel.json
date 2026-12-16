@@ -1,5 +1,5 @@
 {
   "installCommand": "echo no-install",
-  "buildCommand": "mkdir -p public && cp index.html app.js screener_data.json public/",
+  "buildCommand": "mkdir -p public && cp index.html app.js screener_data.json universe.json public/",
   "outputDirectory": "public"
 }

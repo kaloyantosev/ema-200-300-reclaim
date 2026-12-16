@@ -1,12 +1,11 @@
 name: Refresh stock screener
 
-# Runs weekdays during and after US market hours (15:00, 18:00, 21:30 UTC).
-# Publishes screener_data.json to the orphan `data` branch so the live Vercel site updates automatically.
+# Runs weekdays right after US market close (16:15 ET -> 21:15 UTC in EST, 20:15 UTC in EDT).
+# Publishes ONLY compact screener_data.json + universe.json (~220 KB total) to a 1-commit orphan `data` branch.
 on:
   schedule:
-    - cron: '0 15 * * 1-5'
-    - cron: '0 18 * * 1-5'
-    - cron: '30 21 * * 1-5'
+    - cron: '15 20 * * 1-5'
+    - cron: '15 21 * * 1-5'
   workflow_dispatch:
 
 concurrency: refresh-stocks
@@ -17,22 +16,19 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.12'
-      - run: pip install yfinance pandas numpy requests
-      - run: |
-          mkdir -p out
-          python scripts/scan_ema_tmeo.py out/screener_data.json
-      - name: Publish data branch
+          node-version: '22'
+      - run: node scripts/scan_ema_tmeo.mjs out
+      - name: Publish compact data branch
         run: |
           cd out
           git init -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add screener_data.json
-          git commit -q -m "data: $(python -c "import json; d=json.load(open('screener_data.json')); print(d['latestDate'], d['generatedAt'])")"
+          git add screener_data.json universe.json
+          git commit -q -m "data: $(node -p "JSON.parse(require('fs').readFileSync('screener_data.json','utf8')).latestClosedDate")"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
