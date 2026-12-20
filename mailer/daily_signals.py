@@ -46,7 +46,7 @@ sys.path[:0] = [str(ROOT / "backtest"), str(ROOT / "scripts")]
 import ema_200_300_test as strat  # noqa: E402  same rules as strategy.js
 from fetch_stocks import EXTRA_ETFS  # noqa: E402
 
-SITE = "https://ema-200-300-reclaim.vercel.app"
+SITE = "https://ema-entry.vercel.app"
 UNIVERSE_URL = "https://raw.githubusercontent.com/kaloyantosev/sector-terminal/main/public/data/universe.json"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; ema-200-300-signal-mailer)"}
 TIERS = [("Large cap (S&P 500)", "500"), ("Mid cap (S&P 400)", "400"), ("Small cap (S&P 600)", "600")]
