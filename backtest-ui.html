@@ -20,7 +20,7 @@
   --accent-bg: rgba(37, 99, 235, 0.09);
   --accent-bd: rgba(37, 99, 235, 0.25);
   --pos: #059669;
-  --pos-bg: rgba(5, 150, 105, 0.10);
+  --pos-bg: rgba(5, 150, 105, 0.11);
   --neg: #dc2626;
   --neg-bg: rgba(220, 38, 38, 0.10);
   --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
@@ -40,7 +40,7 @@
     --accent-bg: rgba(96, 165, 250, 0.14);
     --accent-bd: rgba(96, 165, 250, 0.32);
     --pos: #34d399;
-    --pos-bg: rgba(52, 211, 153, 0.11);
+    --pos-bg: rgba(52, 211, 153, 0.12);
     --neg: #f87171;
     --neg-bg: rgba(248, 113, 113, 0.11);
     color-scheme: dark;
@@ -58,7 +58,7 @@
   --accent-bg: rgba(96, 165, 250, 0.14);
   --accent-bd: rgba(96, 165, 250, 0.32);
   --pos: #34d399;
-  --pos-bg: rgba(52, 211, 153, 0.11);
+  --pos-bg: rgba(52, 211, 153, 0.12);
   --neg: #f87171;
   --neg-bg: rgba(248, 113, 113, 0.11);
   color-scheme: dark;
@@ -175,43 +175,53 @@ body {
   letter-spacing: 0.04em;
   color: var(--muted);
 }
-.intro-v {
-  font: 600 14px var(--font-mono);
-  margin-top: 3px;
-}
-.intro-s {
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-top: 2px;
-}
+.intro-v { font: 600 14px var(--font-mono); margin-top: 3px; }
+.intro-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
-.filter-block {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  margin-bottom: 24px;
-  overflow: hidden;
-}
-.block-head {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-subtle);
+.filter-section { margin-bottom: 30px; }
+.filter-banner {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  margin-bottom: 10px;
 }
-.block-title {
-  margin: 0;
-  font-size: 16px;
+.filter-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+.filter-sub { font-size: 12px; color: var(--muted); }
+
+.dir-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.dir-head {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dir-label {
+  font-size: 13.5px;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.block-sub {
-  font-size: 12px;
-  color: var(--muted);
+.dir-pill {
+  font: 600 10.5px/1 var(--font-mono);
+  padding: 3px 7px;
+  border-radius: 5px;
 }
+.dir-pill.up { background: var(--pos-bg); color: var(--pos); }
+.dir-pill.dn { background: var(--neg-bg); color: var(--neg); }
+.dir-meta { font: 11.5px var(--font-mono); color: var(--muted); }
 
 .kpi-strip {
   display: grid;
@@ -222,12 +232,12 @@ body {
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .kpi {
-  padding: 12px 16px;
+  padding: 11px 15px;
   border-right: 1px solid var(--line-soft);
 }
 .kpi:last-child { border-right: 0; }
 .kpi-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -240,29 +250,19 @@ body {
   gap: 10px;
   flex-wrap: wrap;
 }
-.kpi-n { font: 600 15px var(--font-mono); }
-.kpi-sl { font: 600 12.5px var(--font-mono); color: var(--neg); }
-.kpi-t1 { font: 600 12.5px var(--font-mono); color: var(--pos); }
-.kpi-meta {
-  margin-top: 3px;
-  font: 11px var(--font-mono);
-  color: var(--muted);
-}
+.kpi-n { font: 600 14px var(--font-mono); }
+.kpi-sl { font: 600 12px var(--font-mono); color: var(--neg); }
+.kpi-t1 { font: 600 12px var(--font-mono); }
+.kpi-meta { margin-top: 3px; font: 11px var(--font-mono); color: var(--muted); }
 
-.table-wrap {
-  overflow-x: auto;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 thead th {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  padding: 9px 12px;
+  padding: 8px 12px;
   text-align: right;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -285,29 +285,22 @@ tbody tr { border-bottom: 1px solid var(--line-soft); }
 tbody tr:last-child { border-bottom: 0; }
 tbody tr:hover { background: var(--bg-subtle); }
 tbody td {
-  padding: 8px 12px;
+  padding: 7px 12px;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-tbody tr.sl-row {
-  background: var(--neg-bg);
-  font-weight: 600;
-}
+tbody tr.sl-row { background: var(--neg-bg); font-weight: 600; }
 tbody tr.sl-row td:first-child { color: var(--neg); }
 .pct-cell { font: 600 12.5px var(--font-mono); }
-.days-cell { font: 11.5px var(--font-mono); color: var(--muted); }
-.dir-note {
-  padding: 10px 18px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-subtle);
-  font-size: 11.5px;
+.pct-cell.edge-pos { color: var(--pos); background: var(--pos-bg); }
+.pct-cell.edge-neg { color: var(--neg); }
+.be-tag {
+  font: 500 11px var(--font-mono);
   color: var(--muted);
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+  margin-left: 6px;
 }
+.days-cell { font: 11.5px var(--font-mono); color: var(--muted); }
 .foot {
   margin-top: 16px;
   font-size: 11.5px;
@@ -335,17 +328,17 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
 </header>
 
 <main class="wrap">
-  <section class="intro" id="introStrip">
+  <section class="intro">
     <div><div class="intro-k">Stocks Analyzed</div><div class="intro-v" id="iStocks">—</div><div class="intro-s" id="iTiers">Small / Mid / Large Cap</div></div>
-    <div><div class="intro-k">Stop Loss Rule</div><div class="intro-v">Local HA Body</div><div class="intro-s">Swing low/high body without wick</div></div>
-    <div><div class="intro-k">Targets</div><div class="intro-v">T1 (1:1) &rarr; T12 (12:1)</div><div class="intro-s">Multiples of initial SL risk</div></div>
-    <div><div class="intro-k">History &amp; Execution</div><div class="intro-v" id="iHist">~2Y 4H &middot; 5Y Daily</div><div class="intro-s">Conservative SL-first on same bar</div></div>
+    <div><div class="intro-k">Entry &amp; Stop Loss</div><div class="intro-v">After Close · HA Body</div><div class="intro-s">Signal candle excluded; SL at local HA body (no wick)</div></div>
+    <div><div class="intro-k">Breakeven Edge Color</div><div class="intro-v"><span class="pos">Green &gt; BE%</span> · <span class="neg">Red &le; BE%</span></div><div class="intro-s">Breakeven odds = SL / (SL + Target) = 1 / (R + 1)</div></div>
+    <div><div class="intro-k">History &amp; Execution</div><div class="intro-v" id="iHist">~2Y 4H · 5Y Daily</div><div class="intro-s">Conservative SL-first on same bar</div></div>
   </section>
 
   <div id="sections"></div>
 
-  <footer class="foot" id="footNote">
-    Methodology: Heikin Ashi EMA 65/300 + ATR/% buffer + TMEO (&le; +36 Long, &ge; -36 Short). Stop loss fixed at entry on the local bottom/top Heikin Ashi candle body (excluding wicks). Targets T1–T12 evaluated on subsequent real OHLC high/low until SL hits. Time to target is reported as Mean &plusmn; Sample SD in calendar days across trades reaching that target. Not investment advice.
+  <footer class="foot">
+    Methodology: Entry occurs strictly after the signal candle closes (the signal candle never counts toward targets). Stop loss is fixed at the local bottom/top Heikin Ashi candle body (excluding wicks). Targets T1–T12 are checked on subsequent real OHLC high/low until SL hits. Breakeven % in the left column is SL / (SL + Target) = 1 / (R + 1): green cells beat breakeven (positive expectancy), red cells are at or below breakeven. Not investment advice.
   </footer>
 </main>
 
@@ -393,85 +386,100 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
 
   function kpiCard(label, b) {
     const t1 = b.targets[0]?.pct ?? 0;
+    const t1Cls = t1 > 50 ? "pos" : "neg";
     return `<div class="kpi">
       <div class="kpi-label">${label}</div>
       <div class="kpi-main">
         <span class="kpi-n">${b.n.toLocaleString()} trades</span>
-        <span class="kpi-t1">T1: ${fmtPct(t1)}</span>
+        <span class="kpi-t1 ${t1Cls}">T1: ${fmtPct(t1)}</span>
         <span class="kpi-sl">SL&lt;1:1: ${fmtPct(b.slBeforeT1Pct)}</span>
       </div>
-      <div class="kpi-meta">Avg SL: ${fmtPct(b.avgSlPct)} (Med ${fmtPct(b.medianSlPct)}) · Open: ${fmtPct(b.openBeforeT1Pct)}</div>
+      <div class="kpi-meta">Avg SL: ${fmtPct(b.avgSlPct)} (Median ${fmtPct(b.medianSlPct)}) · Open: ${fmtPct(b.openBeforeT1Pct)}</div>
     </div>`;
   }
 
-  function renderFilter(meta, f) {
+  function renderDirectionBlock(dirKey, bucketMap) {
+    const isLong = dirKey === "long";
     const cols = [
-      { key: "all", label: `All (${f.all.n.toLocaleString()})` },
-      { key: "small", label: `Small $500M–$2B (${f.small.n.toLocaleString()})` },
-      { key: "mid", label: `Mid $2B–$10B (${f.mid.n.toLocaleString()})` },
-      { key: "large", label: `Large $10B+ (${f.large.n.toLocaleString()})` },
-      { key: "long", label: `Long Up (${f.long.n.toLocaleString()})` },
-      { key: "short", label: `Short Down (${f.short.n.toLocaleString()})` },
+      { key: "all", label: `All 500 (${bucketMap.all.n.toLocaleString()})` },
+      { key: "small", label: `Small $500M–$2B (${bucketMap.small.n.toLocaleString()})` },
+      { key: "mid", label: `Mid $2B–$10B (${bucketMap.mid.n.toLocaleString()})` },
+      { key: "large", label: `Large $10B+ (${bucketMap.large.n.toLocaleString()})` },
     ];
 
     const slCells = cols
       .map(
         (c) =>
-          `<td class="sep pct-cell neg">${fmtPct(f[c.key].slBeforeT1Pct)}</td>` +
-          `<td class="days-cell">${fmtDays(f[c.key].slBeforeT1AvgDays, f[c.key].slBeforeT1SdDays)}</td>`
+          `<td class="sep pct-cell neg">${fmtPct(bucketMap[c.key].slBeforeT1Pct)}</td>` +
+          `<td class="days-cell">${fmtDays(bucketMap[c.key].slBeforeT1AvgDays, bucketMap[c.key].slBeforeT1SdDays)}</td>`
       )
       .join("");
 
     const targetRows = Array.from({ length: 12 }, (_, idx) => {
       const r = idx + 1;
+      const bePct = 100 / (r + 1); // Breakeven odds = SL / (SL + Target)
       const cells = cols
         .map((c) => {
-          const t = f[c.key].targets[idx];
+          const t = bucketMap[c.key].targets[idx];
+          const edgeCls = t.pct > bePct ? "edge-pos" : "edge-neg";
           return (
-            `<td class="sep pct-cell">${fmtPct(t.pct)}</td>` +
+            `<td class="sep pct-cell ${edgeCls}">${fmtPct(t.pct)}</td>` +
             `<td class="days-cell">${fmtDays(t.avgDays, t.sdDays)}</td>`
           );
         })
         .join("");
-      return `<tr><td class="mono"><strong>T${r}</strong> <span class="muted">(${r}:1)</span></td>${cells}</tr>`;
+      return `<tr>
+        <td class="mono"><strong>T${r}</strong> <span class="muted">(${r}:1)</span><span class="be-tag">${bePct.toFixed(1)}%</span></td>
+        ${cells}
+      </tr>`;
     }).join("");
 
-    return `<section class="filter-block">
-      <div class="block-head">
-        <h2 class="block-title">${meta.title}</h2>
-        <span class="block-sub">${meta.sub}</span>
+    return `<div class="dir-block">
+      <div class="dir-head">
+        <div class="dir-label">
+          <span class="dir-pill ${isLong ? "up" : "dn"}">${isLong ? "&#9650; LONG (CROSS UP)" : "&#9660; SHORT (CROSS DOWN)"}</span>
+          <span>${bucketMap.all.n.toLocaleString()} total trades</span>
+        </div>
+        <span class="dir-meta">Green = % Hit &gt; Breakeven % &middot; Red = % Hit &le; Breakeven %</span>
       </div>
       <div class="kpi-strip">
-        ${kpiCard("All 500 Stocks", f.all)}
-        ${kpiCard("Small Cap ($500M–$2B)", f.small)}
-        ${kpiCard("Mid Cap ($2B–$10B)", f.mid)}
-        ${kpiCard("Large Cap ($10B+)", f.large)}
+        ${kpiCard("All 500 Stocks", bucketMap.all)}
+        ${kpiCard("Small Cap ($500M–$2B)", bucketMap.small)}
+        ${kpiCard("Mid Cap ($2B–$10B)", bucketMap.mid)}
+        ${kpiCard("Large Cap ($10B+)", bucketMap.large)}
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr class="group-row">
-              <th>Outcome / Target</th>
+              <th>Target · Breakeven %</th>
               ${cols.map((c) => `<th colspan="2" class="sep">${c.label}</th>`).join("")}
             </tr>
             <tr>
-              <th>Multiple of SL</th>
+              <th>Multiple of SL (1 / (R+1))</th>
               ${cols.map(() => `<th class="sep">% Hit</th><th>Avg ± SD (Days)</th>`).join("")}
             </tr>
           </thead>
           <tbody>
             <tr class="sl-row">
-              <td class="mono">SL before 1:1</td>
+              <td class="mono">SL before 1:1 <span class="be-tag">50.0%</span></td>
               ${slCells}
             </tr>
             ${targetRows}
           </tbody>
         </table>
       </div>
-      <div class="dir-note">
-        <span>Long trades: <b>${f.long.n.toLocaleString()}</b> (SL&lt;1:1 ${fmtPct(f.long.slBeforeT1Pct)}, T1 ${fmtPct(f.long.targets[0].pct)}) &nbsp;|&nbsp; Short trades: <b>${f.short.n.toLocaleString()}</b> (SL&lt;1:1 ${fmtPct(f.short.slBeforeT1Pct)}, T1 ${fmtPct(f.short.targets[0].pct)})</span>
-        <span>Still open (neither SL nor T1 reached by end of history): All ${fmtPct(f.all.openBeforeT1Pct)}</span>
+    </div>`;
+  }
+
+  function renderFilter(meta, f) {
+    return `<section class="filter-section">
+      <div class="filter-banner">
+        <h2 class="filter-title">${meta.title}</h2>
+        <span class="filter-sub">${meta.sub}</span>
       </div>
+      ${renderDirectionBlock("long", f.long)}
+      ${renderDirectionBlock("short", f.short)}
     </section>`;
   }
 

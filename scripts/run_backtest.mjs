@@ -264,12 +264,8 @@ async function main() {
   const stats = {};
   for (const fk of FILTER_KEYS) {
     stats[fk] = {
-      all: makeBucket(),
-      small: makeBucket(),
-      mid: makeBucket(),
-      large: makeBucket(),
-      long: makeBucket(),
-      short: makeBucket(),
+      long: { all: makeBucket(), small: makeBucket(), mid: makeBucket(), large: makeBucket() },
+      short: { all: makeBucket(), small: makeBucket(), mid: makeBucket(), large: makeBucket() },
     };
   }
 
@@ -320,13 +316,15 @@ async function main() {
 
         const recordAll = (bars, ev, tfPrefix) => {
           for (const sig of ev.signals) {
+            // Entry is strictly after signal candle closes; require at least 1 subsequent bar
+            if (sig.i + 1 >= bars.length) continue;
             const tr = simulateTrade(bars, sig);
             if (!tr) continue;
             const fk = `${tfPrefix}_${sig.kind}`;
-            const g = stats[fk];
+            const dirKey = tr.dir === "U" ? "long" : "short";
+            const g = stats[fk][dirKey];
             addTrade(g.all, tr);
             addTrade(g[tier.key], tr);
-            addTrade(tr.dir === "U" ? g.long : g.short, tr);
           }
         };
 
@@ -335,9 +333,10 @@ async function main() {
 
         if (totalDone % 25 === 0 || analyzed[tier.key] === tier.target) {
           const sec = ((Date.now() - t0) / 1000).toFixed(0);
+          const cnt = (fk) => stats[fk].long.all.n + stats[fk].short.all.n;
           console.log(
             `${totalDone}/${totalTarget} (${sec}s) [L:${analyzed.large}/${tLarge} M:${analyzed.mid}/${tMid} S:${analyzed.small}/${tSmall}] | ` +
-              `trades: 4h_both=${stats["4h_both"].all.n}, 4h_65=${stats["4h_ema65"].all.n}, 1d_both=${stats["1d_both"].all.n}, 1d_65=${stats["1d_ema65"].all.n}`
+              `trades: 4h_both=${cnt("4h_both")}, 4h_65=${cnt("4h_ema65")}, 1d_both=${cnt("1d_both")}, 1d_65=${cnt("1d_ema65")}`
           );
         }
       }
@@ -352,12 +351,18 @@ async function main() {
   const filtersOut = {};
   for (const fk of FILTER_KEYS) {
     filtersOut[fk] = {
-      all: finalizeBucket(stats[fk].all),
-      small: finalizeBucket(stats[fk].small),
-      mid: finalizeBucket(stats[fk].mid),
-      large: finalizeBucket(stats[fk].large),
-      long: finalizeBucket(stats[fk].long),
-      short: finalizeBucket(stats[fk].short),
+      long: {
+        all: finalizeBucket(stats[fk].long.all),
+        small: finalizeBucket(stats[fk].long.small),
+        mid: finalizeBucket(stats[fk].long.mid),
+        large: finalizeBucket(stats[fk].long.large),
+      },
+      short: {
+        all: finalizeBucket(stats[fk].short.all),
+        small: finalizeBucket(stats[fk].short.small),
+        mid: finalizeBucket(stats[fk].short.mid),
+        large: finalizeBucket(stats[fk].short.large),
+      },
     };
   }
 
