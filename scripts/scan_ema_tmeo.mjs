@@ -82,17 +82,17 @@ async function main() {
     `Universe: ${universe.length} stocks >= $500M | Closed session: ${sess.latestClosedDate} (week ${sess.weekStart}, ET now ${sess.nowETStr})`
   );
 
-  const both = { "1h": [], "4h": [], "1d": [] };
-  const ema65 = { "1h": [], "4h": [], "1d": [] };
-  const scanned = { "1h": 0, "4h": 0, "1d": 0 };
-  const filtBoth = { "1h": 0, "4h": 0, "1d": 0 };
-  const filt65 = { "1h": 0, "4h": 0, "1d": 0 };
+  const both = { "4h": [], "1d": [] };
+  const ema65 = { "4h": [], "1d": [] };
+  const scanned = { "4h": 0, "1d": 0 };
+  const filtBoth = { "4h": 0, "1d": 0 };
+  const filt65 = { "4h": 0, "1d": 0 };
 
   const CHUNK = 150;
   for (let i = 0; i < universe.length; i += CHUNK) {
     const slice = universe.slice(i, i + CHUNK);
     const res = await scanBatch(slice, sess.latestClosedDate, sess.weekStart, 18);
-    for (const tf of ["1h", "4h", "1d"]) {
+    for (const tf of ["4h", "1d"]) {
       scanned[tf] += res.scanned[tf];
       filtBoth[tf] += res.filteredByTmeo.both[tf];
       filt65[tf] += res.filteredByTmeo.ema65[tf];
@@ -102,11 +102,11 @@ async function main() {
     const done = Math.min(i + CHUNK, universe.length);
     const sec = ((Date.now() - t0) / 1000).toFixed(0);
     console.log(
-      `${done}/${universe.length} (${sec}s) | both[1h=${both["1h"].length},4h=${both["4h"].length},1d=${both["1d"].length}] 65only[1h=${ema65["1h"].length},4h=${ema65["4h"].length},1d=${ema65["1d"].length}]`
+      `${done}/${universe.length} (${sec}s) | both[4h=${both["4h"].length},1d=${both["1d"].length}] 65only[4h=${ema65["4h"].length},1d=${ema65["1d"].length}]`
     );
   }
 
-  for (const tf of ["1h", "4h", "1d"]) {
+  for (const tf of ["4h", "1d"]) {
     sortRows(both[tf]);
     sortRows(ema65[tf]);
   }
@@ -116,7 +116,7 @@ async function main() {
   }
 
   const payload = {
-    v: 5,
+    v: 6,
     generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
     latestClosedDate: sess.latestClosedDate,
     weekStart: sess.weekStart,

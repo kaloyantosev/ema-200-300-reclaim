@@ -129,6 +129,28 @@ body {
   font: 600 11px/1.2 var(--font-mono);
   color: var(--accent);
 }
+.nav-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.nav-link {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.nav-link:hover { color: var(--fg); background: var(--bg-subtle); }
+.nav-link.active {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent-bd);
+  font-weight: 600;
+}
 .top-right {
   display: flex;
   align-items: center;
@@ -294,13 +316,13 @@ body {
 .dot-65 { background: var(--accent); }
 .section-sub { font-size: 12px; color: var(--muted); }
 
-.grid-3 {
+.grid-2 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-@media (max-width: 1180px) {
-  .grid-3 { grid-template-columns: 1fr; }
+@media (max-width: 960px) {
+  .grid-2 { grid-template-columns: 1fr; }
 }
 
 .box {
@@ -535,6 +557,10 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
     <div class="brand">
       <span class="brand-badge">HA EMA 65/300</span>
       <span>Stock Cross Screener &middot; TMEO &plusmn;36</span>
+      <nav class="nav-links" aria-label="Pages">
+        <a class="nav-link active" href="/">Screener</a>
+        <a class="nav-link" href="/backtest">Backtest</a>
+      </nav>
     </div>
     <div class="top-right">
       <span id="metaLine">Loading...</span>
@@ -583,26 +609,24 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
 
   <div class="section-head">
     <h2 class="section-title"><span class="dot dot-both"></span> Crossed EMA 65 &amp; EMA 300 (Up / Down)</h2>
-    <span class="section-sub">UP: EMA 65 &lt; EMA 300 &amp; climbs through both (TMEO &le; 36) &middot; DOWN: EMA 65 &gt; EMA 300 &amp; drops through both (TMEO &ge; -36) &middot; Buffer: max(0.75&times;ATR14, 0.75%/0.75%/1%)</span>
+    <span class="section-sub">UP: EMA 65 &lt; EMA 300 &amp; climbs through both (TMEO &le; 36) &middot; DOWN: EMA 65 &gt; EMA 300 &amp; drops through both (TMEO &ge; -36) &middot; Buffer: max(0.75&times;ATR14, 0.75%/1%)</span>
   </div>
-  <section class="grid-3">
-    <div class="box" data-group="both" data-tf="1h"></div>
+  <section class="grid-2">
     <div class="box" data-group="both" data-tf="4h"></div>
     <div class="box" data-group="both" data-tf="1d"></div>
   </section>
 
   <div class="section-head">
     <h2 class="section-title"><span class="dot dot-65"></span> Crossed EMA 65 Only (Up / Down)</h2>
-    <span class="section-sub">Heikin Ashi close cleared EMA 65 only by buffer (max 0.75&times;ATR14 or 0.75%/0.75%/1.0%, without Both) &middot; TMEO &le; 36 (Up) / &ge; -36 (Down)</span>
+    <span class="section-sub">Heikin Ashi close cleared EMA 65 only by buffer (max 0.75&times;ATR14 or 0.75%/1.0%, without Both) &middot; TMEO &le; 36 (Up) / &ge; -36 (Down)</span>
   </div>
-  <section class="grid-3">
-    <div class="box" data-group="ema65" data-tf="1h"></div>
+  <section class="grid-2">
     <div class="box" data-group="ema65" data-tf="4h"></div>
     <div class="box" data-group="ema65" data-tf="1d"></div>
   </section>
 
   <footer class="foot">
-    <span>Click any ticker to open TradingView on that timeframe (switch chart to Heikin Ashi + ETH for 1H/4H parity). Today&rsquo;s live session is excluded until 16:00 ET close.</span>
+    <span>Click any ticker to open TradingView on that timeframe (switch chart to Heikin Ashi + ETH for 4H parity). Today&rsquo;s live session is excluded until 16:00 ET close.</span>
     <span id="footRight">Not investment advice.</span>
   </footer>
 </main>

@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMA 65/300 &amp; TMEO — 500-Stock Backtest Results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --bg-subtle: rgba(24, 24, 27, 0.03);
+  --line: #e4e4e7;
+  --line-soft: rgba(228, 228, 231, 0.65);
+  --fg: #18181b;
+  --muted: #71717a;
+  --accent: #2563eb;
+  --accent-bg: rgba(37, 99, 235, 0.09);
+  --accent-bd: rgba(37, 99, 235, 0.25);
+  --pos: #059669;
+  --pos-bg: rgba(5, 150, 105, 0.10);
+  --neg: #dc2626;
+  --neg-bg: rgba(220, 38, 38, 0.10);
+  --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0c0e;
+    --surface: #16161a;
+    --bg-subtle: rgba(255, 255, 255, 0.03);
+    --line: #2a2a30;
+    --line-soft: rgba(42, 42, 48, 0.65);
+    --fg: #ececf0;
+    --muted: #91919b;
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.14);
+    --accent-bd: rgba(96, 165, 250, 0.32);
+    --pos: #34d399;
+    --pos-bg: rgba(52, 211, 153, 0.11);
+    --neg: #f87171;
+    --neg-bg: rgba(248, 113, 113, 0.11);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0c0e;
+  --surface: #16161a;
+  --bg-subtle: rgba(255, 255, 255, 0.03);
+  --line: #2a2a30;
+  --line-soft: rgba(42, 42, 48, 0.65);
+  --fg: #ececf0;
+  --muted: #91919b;
+  --accent: #60a5fa;
+  --accent-bg: rgba(96, 165, 250, 0.14);
+  --accent-bd: rgba(96, 165, 250, 0.32);
+  --pos: #34d399;
+  --pos-bg: rgba(52, 211, 153, 0.11);
+  --neg: #f87171;
+  --neg-bg: rgba(248, 113, 113, 0.11);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: var(--font-mono); }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+
+.topbar {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.topbar-in {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 8px 20px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.brand-badge {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 5px;
+  font: 600 11px/1.2 var(--font-mono);
+  color: var(--accent);
+}
+.nav-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.nav-link {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.nav-link:hover { color: var(--fg); background: var(--bg-subtle); }
+.nav-link.active {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent-bd);
+  font-weight: 600;
+}
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.theme-btn {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+
+.wrap {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 18px 20px 48px;
+}
+
+.intro {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 22px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .intro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.intro-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.intro-v {
+  font: 600 14px var(--font-mono);
+  margin-top: 3px;
+}
+.intro-s {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.filter-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.block-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.block-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.block-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 900px) {
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kpi {
+  padding: 12px 16px;
+  border-right: 1px solid var(--line-soft);
+}
+.kpi:last-child { border-right: 0; }
+.kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.kpi-main {
+  margin-top: 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.kpi-n { font: 600 15px var(--font-mono); }
+.kpi-sl { font: 600 12.5px var(--font-mono); color: var(--neg); }
+.kpi-t1 { font: 600 12.5px var(--font-mono); color: var(--pos); }
+.kpi-meta {
+  margin-top: 3px;
+  font: 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+thead th {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+thead th:first-child, tbody td:first-child { text-align: left; }
+thead tr.group-row th {
+  text-align: center;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--fg);
+}
+thead tr.group-row th:first-child { text-align: left; }
+th.sep, td.sep { border-left: 1px solid var(--line); }
+
+tbody tr { border-bottom: 1px solid var(--line-soft); }
+tbody tr:last-child { border-bottom: 0; }
+tbody tr:hover { background: var(--bg-subtle); }
+tbody td {
+  padding: 8px 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+tbody tr.sl-row {
+  background: var(--neg-bg);
+  font-weight: 600;
+}
+tbody tr.sl-row td:first-child { color: var(--neg); }
+.pct-cell { font: 600 12.5px var(--font-mono); }
+.days-cell { font: 11.5px var(--font-mono); color: var(--muted); }
+.dir-note {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-subtle);
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.foot {
+  margin-top: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <span class="brand-badge">HA EMA 65/300</span>
+      <span>500-Stock Target &amp; Stop-Loss Backtest</span>
+      <nav class="nav-links" aria-label="Pages">
+        <a class="nav-link" href="/">Screener</a>
+        <a class="nav-link active" href="/backtest">Backtest</a>
+      </nav>
+    </div>
+    <div class="top-right">
+      <span id="metaTop">Loading backtest data...</span>
+      <button id="themeBtn" class="theme-btn" type="button">Theme</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro" id="introStrip">
+    <div><div class="intro-k">Stocks Analyzed</div><div class="intro-v" id="iStocks">—</div><div class="intro-s" id="iTiers">Small / Mid / Large Cap</div></div>
+    <div><div class="intro-k">Stop Loss Rule</div><div class="intro-v">Local HA Body</div><div class="intro-s">Swing low/high body without wick</div></div>
+    <div><div class="intro-k">Targets</div><div class="intro-v">T1 (1:1) &rarr; T12 (12:1)</div><div class="intro-s">Multiples of initial SL risk</div></div>
+    <div><div class="intro-k">History &amp; Execution</div><div class="intro-v" id="iHist">~2Y 4H &middot; 5Y Daily</div><div class="intro-s">Conservative SL-first on same bar</div></div>
+  </section>
+
+  <div id="sections"></div>
+
+  <footer class="foot" id="footNote">
+    Methodology: Heikin Ashi EMA 65/300 + ATR/% buffer + TMEO (&le; +36 Long, &ge; -36 Short). Stop loss fixed at entry on the local bottom/top Heikin Ashi candle body (excluding wicks). Targets T1–T12 evaluated on subsequent real OHLC high/low until SL hits. Time to target is reported as Mean &plusmn; Sample SD in calendar days across trades reaching that target. Not investment advice.
+  </footer>
+</main>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const savedTheme = localStorage.getItem("theme");
+  if (savedTheme === "dark" || savedTheme === "light") root.setAttribute("data-theme", savedTheme);
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const cur = root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = cur === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    localStorage.setItem("theme", next);
+  });
+
+  const FILTERS = [
+    {
+      key: "4h_both",
+      title: "4 Hour — Both EMAs (65 & 300)",
+      sub: "4H ETH Heikin Ashi · Reversal cross through both 65 & 300 EMA · Buffer max(0.75×ATR14, 0.75%) · TMEO ±36",
+    },
+    {
+      key: "4h_ema65",
+      title: "4 Hour — 65 EMA Only",
+      sub: "4H ETH Heikin Ashi · Cross through 65 EMA only · Buffer max(0.75×ATR14, 0.75%) · TMEO ±36",
+    },
+    {
+      key: "1d_both",
+      title: "Daily — Both EMAs (65 & 300)",
+      sub: "Daily Heikin Ashi (5Y history) · Reversal cross through both 65 & 300 EMA · Buffer max(0.75×ATR14, 1.0%) · TMEO ±36",
+    },
+    {
+      key: "1d_ema65",
+      title: "Daily — 65 EMA Only",
+      sub: "Daily Heikin Ashi (5Y history) · Cross through 65 EMA only · Buffer max(0.75×ATR14, 1.0%) · TMEO ±36",
+    },
+  ];
+
+  const fmtPct = (v) => (v == null ? "—" : `${v.toFixed(1)}%`);
+  const fmtDays = (avg, sd) => {
+    if (avg == null) return "—";
+    if (sd == null) return `${avg.toFixed(1)}d`;
+    return `${avg.toFixed(1)} ± ${sd.toFixed(1)}d`;
+  };
+
+  function kpiCard(label, b) {
+    const t1 = b.targets[0]?.pct ?? 0;
+    return `<div class="kpi">
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-main">
+        <span class="kpi-n">${b.n.toLocaleString()} trades</span>
+        <span class="kpi-t1">T1: ${fmtPct(t1)}</span>
+        <span class="kpi-sl">SL&lt;1:1: ${fmtPct(b.slBeforeT1Pct)}</span>
+      </div>
+      <div class="kpi-meta">Avg SL: ${fmtPct(b.avgSlPct)} (Med ${fmtPct(b.medianSlPct)}) · Open: ${fmtPct(b.openBeforeT1Pct)}</div>
+    </div>`;
+  }
+
+  function renderFilter(meta, f) {
+    const cols = [
+      { key: "all", label: `All (${f.all.n.toLocaleString()})` },
+      { key: "small", label: `Small $500M–$2B (${f.small.n.toLocaleString()})` },
+      { key: "mid", label: `Mid $2B–$10B (${f.mid.n.toLocaleString()})` },
+      { key: "large", label: `Large $10B+ (${f.large.n.toLocaleString()})` },
+      { key: "long", label: `Long Up (${f.long.n.toLocaleString()})` },
+      { key: "short", label: `Short Down (${f.short.n.toLocaleString()})` },
+    ];
+
+    const slCells = cols
+      .map(
+        (c) =>
+          `<td class="sep pct-cell neg">${fmtPct(f[c.key].slBeforeT1Pct)}</td>` +
+          `<td class="days-cell">${fmtDays(f[c.key].slBeforeT1AvgDays, f[c.key].slBeforeT1SdDays)}</td>`
+      )
+      .join("");
+
+    const targetRows = Array.from({ length: 12 }, (_, idx) => {
+      const r = idx + 1;
+      const cells = cols
+        .map((c) => {
+          const t = f[c.key].targets[idx];
+          return (
+            `<td class="sep pct-cell">${fmtPct(t.pct)}</td>` +
+            `<td class="days-cell">${fmtDays(t.avgDays, t.sdDays)}</td>`
+          );
+        })
+        .join("");
+      return `<tr><td class="mono"><strong>T${r}</strong> <span class="muted">(${r}:1)</span></td>${cells}</tr>`;
+    }).join("");
+
+    return `<section class="filter-block">
+      <div class="block-head">
+        <h2 class="block-title">${meta.title}</h2>
+        <span class="block-sub">${meta.sub}</span>
+      </div>
+      <div class="kpi-strip">
+        ${kpiCard("All 500 Stocks", f.all)}
+        ${kpiCard("Small Cap ($500M–$2B)", f.small)}
+        ${kpiCard("Mid Cap ($2B–$10B)", f.mid)}
+        ${kpiCard("Large Cap ($10B+)", f.large)}
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr class="group-row">
+              <th>Outcome / Target</th>
+              ${cols.map((c) => `<th colspan="2" class="sep">${c.label}</th>`).join("")}
+            </tr>
+            <tr>
+              <th>Multiple of SL</th>
+              ${cols.map(() => `<th class="sep">% Hit</th><th>Avg ± SD (Days)</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sl-row">
+              <td class="mono">SL before 1:1</td>
+              ${slCells}
+            </tr>
+            ${targetRows}
+          </tbody>
+        </table>
+      </div>
+      <div class="dir-note">
+        <span>Long trades: <b>${f.long.n.toLocaleString()}</b> (SL&lt;1:1 ${fmtPct(f.long.slBeforeT1Pct)}, T1 ${fmtPct(f.long.targets[0].pct)}) &nbsp;|&nbsp; Short trades: <b>${f.short.n.toLocaleString()}</b> (SL&lt;1:1 ${fmtPct(f.short.slBeforeT1Pct)}, T1 ${fmtPct(f.short.targets[0].pct)})</span>
+        <span>Still open (neither SL nor T1 reached by end of history): All ${fmtPct(f.all.openBeforeT1Pct)}</span>
+      </div>
+    </section>`;
+  }
+
+  fetch("/backtest_data.json", { cache: "no-store" })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((d) => {
+      document.getElementById("metaTop").textContent =
+        `${d.stocksAnalyzed} stocks · As of ${d.asOf} · Generated ${d.generatedAt.replace("T", " ").replace("Z", " UTC")}`;
+      document.getElementById("iStocks").textContent = `${d.stocksAnalyzed} US Stocks`;
+      document.getElementById("iTiers").textContent =
+        `Small: ${d.tiers.small.count} · Mid: ${d.tiers.mid.count} · Large: ${d.tiers.large.count}`;
+      document.getElementById("iHist").textContent = `${d.historyWindow["4h"]} · ${d.historyWindow["1d"]}`;
+      document.getElementById("sections").innerHTML = FILTERS.map((m) => renderFilter(m, d.filters[m.key])).join("");
+    })
+    .catch((err) => {
+      document.getElementById("metaTop").textContent = `Failed to load backtest_data.json (${err.message})`;
+    });
+})();
+</script>
+</body>
+</html>

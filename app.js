@@ -1,9 +1,8 @@
 (() => {
   const DATA_BRANCH = "https://raw.githubusercontent.com/kaloyantosev/ema-200-300-reclaim/data";
-  const CACHE_KEY = "ha_ema_tmeo_v5";
+  const CACHE_KEY = "ha_ema_tmeo_v6";
 
   const TF_META = {
-    "1h": { label: "1 Hour", tvInt: "60" },
     "4h": { label: "4 Hour", tvInt: "240" },
     "1d": { label: "Daily", tvInt: "D" },
   };
@@ -25,8 +24,8 @@
     minMcap: 500,
     stillValid: false,
     sortBy: {
-      "both:1h": "recent", "both:4h": "recent", "both:1d": "recent",
-      "ema65:1h": "recent", "ema65:4h": "recent", "ema65:1d": "recent",
+      "both:4h": "recent", "both:1d": "recent",
+      "ema65:4h": "recent", "ema65:1d": "recent",
     },
     scanAbort: null,
   };
@@ -205,7 +204,7 @@
     state.data = data;
     const sc = data.scanned || {};
     document.getElementById("metaLine").textContent =
-      `${data.universeCount?.toLocaleString() ?? "?"} stocks (≥$${data.minMarketCapM ?? 500}M) · 1D:${sc["1d"] ?? 0} / 1H:${sc["1h"] ?? 0} / 4H:${sc["4h"] ?? 0}`;
+      `${data.universeCount?.toLocaleString() ?? "?"} stocks (≥$${data.minMarketCapM ?? 500}M) · 4H:${sc["4h"] ?? 0} / 1D:${sc["1d"] ?? 0}`;
 
     const btnLast = document.getElementById("winLast");
     btnLast.textContent = data.marketClosedToday
@@ -320,11 +319,11 @@
         `Scanning ${total.toLocaleString()} stocks ≥ $500M · Closed through ${sess.latestClosedDate}` +
         (sess.marketClosedToday ? " (post-close)" : " (live day excluded)");
 
-      const both = { "1h": [], "4h": [], "1d": [] };
-      const ema65 = { "1h": [], "4h": [], "1d": [] };
-      const scanned = { "1h": 0, "4h": 0, "1d": 0 };
-      const filtBoth = { "1h": 0, "4h": 0, "1d": 0 };
-      const filt65 = { "1h": 0, "4h": 0, "1d": 0 };
+      const both = { "4h": [], "1d": [] };
+      const ema65 = { "4h": [], "1d": [] };
+      const scanned = { "4h": 0, "1d": 0 };
+      const filtBoth = { "4h": 0, "1d": 0 };
+      const filt65 = { "4h": 0, "1d": 0 };
 
       let doneStocks = 0;
       let cursor = 0;
@@ -361,8 +360,8 @@
         pSpeed.textContent = `${Math.round(emaRate)} stocks/s`;
         pEta.textContent = doneStocks >= total ? "Finalizing..." : `~${fmtDur(remSec)}`;
         liveCounts.innerHTML =
-          `65 &amp; 300 EMA: 1H <b>${both["1h"].length}</b> &middot; 4H <b>${both["4h"].length}</b> &middot; 1D <b>${both["1d"].length}</b><br>` +
-          `65 EMA Only: &nbsp;&nbsp;1H <b>${ema65["1h"].length}</b> &middot; 4H <b>${ema65["4h"].length}</b> &middot; 1D <b>${ema65["1d"].length}</b>`;
+          `65 &amp; 300 EMA: 4H <b>${both["4h"].length}</b> &middot; 1D <b>${both["1d"].length}</b><br>` +
+          `65 EMA Only: &nbsp;&nbsp;4H <b>${ema65["4h"].length}</b> &middot; 1D <b>${ema65["1d"].length}</b>`;
       }
 
       async function worker() {
@@ -371,7 +370,7 @@
           const chunk = batches[cursor++];
           const res = await fetchBatch(chunk);
           if (ac.signal.aborted) return;
-          for (const tf of ["1h", "4h", "1d"]) {
+          for (const tf of ["4h", "1d"]) {
             scanned[tf] += res.scanned?.[tf] || 0;
             filtBoth[tf] += res.filteredByTmeo?.both?.[tf] || 0;
             filt65[tf] += res.filteredByTmeo?.ema65?.[tf] || 0;
@@ -388,13 +387,13 @@
 
       const sortCompact = (rows) =>
         rows.sort((a, b) => b[6] - a[6] || String(b[5]).localeCompare(String(a[5])) || b[2] - a[2]);
-      for (const tf of ["1h", "4h", "1d"]) {
+      for (const tf of ["4h", "1d"]) {
         sortCompact(both[tf]);
         sortCompact(ema65[tf]);
       }
 
       const payload = {
-        v: 5,
+        v: 6,
         generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
         latestClosedDate: sess.latestClosedDate,
         weekStart: sess.weekStart,
@@ -434,7 +433,7 @@
   async function init() {
     let best = null;
     const consider = (d, tag) => {
-      if (!d || d.v !== 5) return;
+      if (!d || d.v !== 6) return;
       if (!best || (d.generatedAt || "") > (best.data.generatedAt || "")) {
         best = { data: d, tag };
         applyData(d, tag);
