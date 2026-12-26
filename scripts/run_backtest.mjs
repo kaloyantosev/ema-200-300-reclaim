@@ -153,7 +153,7 @@ function finalizeBucket(b) {
     openBeforeT1: b.openBeforeT1,
     openBeforeT1Pct: n ? r1((b.openBeforeT1 / n) * 100) : 0,
     avgSlPct: slPctStats.avg,
-    medianSlPct: median(b.slPcts),
+    sdSlPct: slPctStats.sd,
     targets,
   };
 }
