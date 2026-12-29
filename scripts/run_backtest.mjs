@@ -15,12 +15,17 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+  computeRetestEntry,
   evaluateBars,
   fetchYahooChart,
   MIN_BARS,
   parse4HBars,
   parseDailyBars,
   resolveClosedSession,
+  RETEST_CANCEL_R,
+  RETEST_MAX_BARS,
+  RETEST_MIN_SL_ATR,
+  RETEST_PULLBACK_FRAC,
 } from "../lib/ema_tmeo.mjs";
 
 const MAX_R = 12;
@@ -52,25 +57,75 @@ function median(arr) {
 }
 
 /**
- * Simulate one trade forward from signal bar `sig.i` using real OHLC high/low.
- * SL stays fixed at `sig.sl`; tracks first bar reaching each T1..T12 BEFORE SL is hit.
+ * Simulate one trade forward from signal bar `sig.i` using the ATR-Guarded Equilibrium Retest rule:
+ * - Limit order placed after signal bar closes at `limitEntry` (45% pullback toward SL, keeping >= 1.5*ATR14 to SL).
+ * - Valid for up to RETEST_MAX_BARS (20) bars; cancelled if price runs +1.5R before filling.
+ * - Conservative execution: gap-through past SL on open OR touching both limit & SL on the fill bar counts as an immediate full SL loss;
+ *   targets T1..T12 are only checked starting on the bar AFTER the fill bar, and same-bar target+SL tie breaks to SL.
  */
 export function simulateTrade(bars, sig) {
   const { i, dir, entry, sl } = sig;
-  const risk = dir === "U" ? entry - sl : sl - entry;
-  if (risk <= 0 || risk / entry < MIN_RISK_PCT) return null;
+  const origRisk = dir === "U" ? entry - sl : sl - entry;
+  if (origRisk <= 0 || origRisk / entry < MIN_RISK_PCT) return null;
 
-  const entryTs = bars[i].ts;
+  const limitPx = sig.limitEntry ?? computeRetestEntry(entry, sl, sig.atr ?? 0, dir);
+  if (limitPx == null) return null;
+  if (dir === "U" && (limitPx <= sl || limitPx >= entry)) return null;
+  if (dir === "D" && (limitPx >= sl || limitPx <= entry)) return null;
+
+  const risk = dir === "U" ? limitPx - sl : sl - limitPx;
+  if (risk <= 0 || risk / limitPx < MIN_RISK_PCT) return null;
+
+  // Wait up to RETEST_MAX_BARS for limit fill
+  let fillBarIdx = -1;
+  const maxBar = Math.min(i + RETEST_MAX_BARS, bars.length - 2);
+  for (let j = i + 1; j <= maxBar; j++) {
+    const b = bars[j];
+    // Honest gap-through-SL loss (limit order fills on open past SL)
+    if (dir === "U" ? b.o <= sl : b.o >= sl) {
+      return {
+        dir,
+        slPct: (risk / limitPx) * 100,
+        slBeforeT1: true,
+        slDays: 0,
+        openBeforeT1: false,
+        hitDays: new Array(MAX_R + 1).fill(null),
+      };
+    }
+    const touchedLimit = dir === "U" ? b.l <= limitPx : b.h >= limitPx;
+    if (touchedLimit) {
+      // Conservative same-bar SL check: if fill bar also reaches SL, count as full stop-out loss
+      if (dir === "U" ? b.l <= sl : b.h >= sl) {
+        return {
+          dir,
+          slPct: (risk / limitPx) * 100,
+          slBeforeT1: true,
+          slDays: 0,
+          openBeforeT1: false,
+          hitDays: new Array(MAX_R + 1).fill(null),
+        };
+      }
+      fillBarIdx = j;
+      break;
+    }
+    // Cancel pending limit order if price already ran +1.5R without pulling back
+    if (dir === "U" ? b.h >= entry + RETEST_CANCEL_R * origRisk : b.l <= entry - RETEST_CANCEL_R * origRisk) {
+      return null;
+    }
+  }
+  if (fillBarIdx === -1) return null;
+
+  const entryTs = bars[fillBarIdx].ts;
   const targets = new Float64Array(MAX_R + 1);
   for (let k = 1; k <= MAX_R; k++) {
-    targets[k] = dir === "U" ? entry + k * risk : entry - k * risk;
+    targets[k] = dir === "U" ? limitPx + k * risk : limitPx - k * risk;
   }
 
   const hitDays = new Array(MAX_R + 1).fill(null);
   let slHit = false;
   let slDays = null;
 
-  for (let j = i + 1; j < bars.length; j++) {
+  for (let j = fillBarIdx + 1; j < bars.length; j++) {
     const b = bars[j];
     const days = Math.max(0, (b.ts - entryTs) / 86400);
 
@@ -95,7 +150,7 @@ export function simulateTrade(bars, sig) {
   const reachedT1 = hitDays[1] !== null;
   return {
     dir,
-    slPct: (risk / entry) * 100,
+    slPct: (risk / limitPx) * 100,
     slBeforeT1: slHit && !reachedT1,
     slDays: slHit && !reachedT1 ? slDays : null,
     openBeforeT1: !slHit && !reachedT1,
@@ -178,45 +233,57 @@ function interleaveOrder(arr) {
 }
 
 function selfTest() {
-  // 1. Test Long trade hitting T1, T2, then stopping out before T3
   const day = 86400;
+  // 1. Long trade fills at 45% pullback limit (entry=100, sl=90 -> limit=95.5, newRisk=5.5 -> T1=101, T2=106.5, T3=112)
   const bars = [
-    { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 },      // entry=100, sl=90 -> risk=10 -> T1=110, T2=120, T3=130
-    { ts: 3 * day, o: 102, h: 112, l: 98, c: 111 },      // hits T1 at 3 days
-    { ts: 7 * day, o: 111, h: 121, l: 109, c: 118 },     // hits T2 at 7 days
-    { ts: 10 * day, o: 115, h: 135, l: 89, c: 91 },      // touches BOTH T3 (135) and SL (89) -> conservative: SL hits first!
-    { ts: 15 * day, o: 95, h: 150, l: 95, c: 150 },      // after SL, must not count
+    { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 },
+    { ts: 1 * day, o: 99, h: 99.5, l: 95, c: 97 },      // fills limit at 95.5 on day 1 (does NOT hit SL 90)
+    { ts: 4 * day, o: 97, h: 102, l: 96, c: 101 },      // hits T1 (101) at +3 days from fill
+    { ts: 8 * day, o: 101, h: 107, l: 100, c: 106 },    // hits T2 (106.5) at +7 days from fill
+    { ts: 11 * day, o: 105, h: 115, l: 89, c: 91 },     // touches BOTH T3 (112) and SL (89) -> conservative: SL hits first!
+    { ts: 15 * day, o: 95, h: 150, l: 95, c: 150 },     // after SL, must not count
   ];
-  const t1 = simulateTrade(bars, { i: 0, dir: "U", entry: 100, sl: 90 });
+  const t1 = simulateTrade(bars, { i: 0, dir: "U", entry: 100, sl: 90, atr: 2 });
   assert.equal(t1.slBeforeT1, false);
   assert.equal(t1.hitDays[1], 3);
   assert.equal(t1.hitDays[2], 7);
   assert.equal(t1.hitDays[3], null, "Conservative same-bar SL must prevent T3");
-  assert.equal(t1.hitDays[4], null);
 
-  // 2. Test SL before T1
-  const barsSL = [
+  // 2. Honest loss when fill bar touches both limit (95.5) and SL (90)
+  const barsSameBarSL = [
     { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 },
-    { ts: 2 * day, o: 99, h: 105, l: 89, c: 91 },
+    { ts: 1 * day, o: 99, h: 105, l: 89, c: 104 },
+    { ts: 2 * day, o: 104, h: 120, l: 103, c: 118 },
   ];
-  const t2 = simulateTrade(barsSL, { i: 0, dir: "U", entry: 100, sl: 90 });
-  assert.equal(t2.slBeforeT1, true);
-  assert.equal(t2.slDays, 2);
+  const t2 = simulateTrade(barsSameBarSL, { i: 0, dir: "U", entry: 100, sl: 90, atr: 2 });
+  assert.equal(t2.slBeforeT1, true, "Same-bar limit+SL touch must count as honest loss");
   assert.equal(t2.hitDays[1], null);
 
-  // 3. Test Short trade with 20% SL (T1=80..T4=20 valid, T5=0 unreachable)
-  const barsSh = [
-    { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 }, // entry=100, sl=120 -> risk=20
-    { ts: 5 * day, o: 95, h: 100, l: 78, c: 80 },   // hits T1 (80)
-    { ts: 12 * day, o: 80, h: 82, l: 55, c: 60 },   // hits T2 (60)
+  // 3. Cancel when price runs +1.5R without pulling back
+  const barsRun = [
+    { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 },
+    { ts: 1 * day, o: 101, h: 116, l: 100, c: 115 },    // hits 100 + 1.5*10 = 115 -> cancels limit
+    { ts: 2 * day, o: 115, h: 115, l: 94, c: 96 },      // later dip must NOT fill
+    { ts: 3 * day, o: 96, h: 120, l: 95, c: 118 },
   ];
-  const t3 = simulateTrade(barsSh, { i: 0, dir: "D", entry: 100, sl: 120 });
+  assert.equal(simulateTrade(barsRun, { i: 0, dir: "U", entry: 100, sl: 90, atr: 2 }), null);
+
+  // 4. Reject ultra-tight stop below 1.5*ATR noise floor
+  assert.equal(computeRetestEntry(100, 98, 2, "U"), null, "Must reject risk <= 1.5*ATR14");
+
+  // 5. Short trade fills at 45% upward pullback (entry=100, sl=120 -> limit=109, risk=11 -> T1=98, T2=87)
+  const barsSh = [
+    { ts: 0 * day, o: 100, h: 101, l: 99, c: 100 },
+    { ts: 1 * day, o: 102, h: 110, l: 101, c: 105 },    // fills limit at 109
+    { ts: 6 * day, o: 105, h: 106, l: 97, c: 98 },      // hits T1 (98) at +5d
+    { ts: 13 * day, o: 98, h: 99, l: 85, c: 86 },       // hits T2 (87) at +12d
+  ];
+  const t3 = simulateTrade(barsSh, { i: 0, dir: "D", entry: 100, sl: 120, atr: 3 });
   assert.equal(t3.slBeforeT1, false);
   assert.equal(t3.hitDays[1], 5);
   assert.equal(t3.hitDays[2], 12);
-  assert.equal(t3.hitDays[5], null);
 
-  // 4. Test local HA body SL ignores lower wick
+  // 6. Local HA body SL ignores lower wick and attaches limitEntry
   const synth = [];
   for (let i = 0; i < 360; i++) {
     let c = 100;
@@ -224,7 +291,6 @@ function selfTest() {
     else if (i === 340) c = 98;
     else if (i === 341) c = 102.5;
     else if (i >= 342) c = 104 + (i - 342) * 0.5;
-    // Add deep lower wick on bar 320 (l = 70) while body stays around 93-95
     const l = i === 320 ? 70 : c - 0.5;
     synth.push({ ts: i * day, date: new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10), label: "", o: c, h: c + 0.5, l, c });
   }
@@ -232,7 +298,8 @@ function selfTest() {
   const upBoth = ev.signals.find((s) => s.kind === "both" && s.dir === "U");
   assert(upBoth, "Expected Both UP signal in synthetic test");
   assert(upBoth.sl > 85, `SL should be at HA body (~88-93), not raw wick (70); got ${upBoth.sl}`);
-  console.log(`selfTest OK (synthetic Both UP entry=${upBoth.entry}, HA-body SL=${upBoth.sl.toFixed(2)})`);
+  assert(upBoth.limitEntry < upBoth.entry && upBoth.limitEntry > upBoth.sl, "limitEntry must sit between SL and signal close");
+  console.log(`selfTest OK (synthetic Both UP close=${upBoth.entry}, limitEntry=${upBoth.limitEntry}, HA-body SL=${upBoth.sl})`);
 }
 
 async function main() {
@@ -379,11 +446,12 @@ async function main() {
     historyWindow: { "4h": "~2 years (700d ETH)", "1d": "5 years" },
     rules: {
       candles: "Heikin Ashi",
-      sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short",
-      targets: "T1 (1:1) through T12 (12:1) multiples of initial SL risk",
+      entry: `ATR-Guarded Equilibrium Retest: limit at min(${Math.round(RETEST_PULLBACK_FRAC * 100)}% of R, R - ${RETEST_MIN_SL_ATR}×ATR14) toward SL; valid ${RETEST_MAX_BARS} bars; cancelled at +${RETEST_CANCEL_R}R`,
+      sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short; requires initial R > 1.5×ATR14",
+      targets: "T1 (1:1) through T12 (12:1) multiples of post-retest SL risk",
       tmeo: "Long <= +36, Short >= -36",
       buffer: "max(0.75 * ATR14, 0.75% 4H / 1.0% Daily)",
-      sameBarTieBreak: "Conservative (SL hits before unreached targets on same bar)",
+      sameBarTieBreak: "Conservative (gap past SL or fill-bar SL touch = immediate full loss; targets checked strictly after fill bar)",
     },
     filters: filtersOut,
   };

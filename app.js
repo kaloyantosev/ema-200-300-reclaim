@@ -36,6 +36,8 @@
     vol: r.length > 14 ? r[14] : null,
     avgVol: r.length > 15 ? r[15] : null,
     rvol: r.length > 16 ? r[16] : null,
+    limitEntry: r.length > 17 ? r[17] : null,
+    sl: r.length > 18 ? r[18] : null,
   });
 
   const state = {
@@ -778,6 +780,14 @@
             <span>Close</span>
             <span class="num">${fmtPrice(row.p)} <span class="${chgCls}">${fmtChg(row.chg)}</span></span>
           </div>
+          ${
+            row.limitEntry != null
+              ? `<div class="info-foot-row">
+            <span>Retest Limit / SL</span>
+            <span class="num">${fmtPrice(row.limitEntry)} / ${fmtPrice(row.sl)}</span>
+          </div>`
+              : ""
+          }
           <div class="info-foot-row">
             <span>TMEO @ Cross</span>
             <span class="num">${row.tmeo != null ? row.tmeo.toFixed(1) : "—"}</span>
