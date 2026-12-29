@@ -20,7 +20,7 @@ for (const tf of ["1d", "4h"]) {
   const c = await buildChartData("AAPL", tf);
   assert.ok(c && c.candles.length >= 60, `Expected >=60 candles for AAPL ${tf}`);
   assert.ok(c.rvol > 0 && c.vol > 0 && c.avgVol > 0, `Expected positive volume stats for ${tf}`);
-  assert.ok(c.twoMonthIdx >= 0 && c.twoMonthIdx < c.candles.length, `Invalid twoMonthIdx for ${tf}`);
+  assert.ok(c.fourMonthIdx >= 0 && c.fourMonthIdx < c.candles.length, `Invalid fourMonthIdx for ${tf}`);
   for (let i = 1; i < c.candles.length; i++) {
     assert.ok(c.candles[i][0] > c.candles[i - 1][0], `Non-ascending timestamps on ${tf} at ${i}`);
   }
@@ -33,7 +33,7 @@ for (const tf of ["1d", "4h"]) {
   } else {
     assert.equal(c.quarterStarts.length, 0, "Expected no quarterly dividers on 4H");
   }
-  console.log(`OK buildChartData AAPL ${tf}: ${c.candles.length} bars, 2M idx=${c.twoMonthIdx}, rvol=${c.rvol}x, tmeo=${last[7]}`);
+  console.log(`OK buildChartData AAPL ${tf}: ${c.candles.length} bars, 4M idx=${c.fourMonthIdx}, rvol=${c.rvol}x, tmeo=${last[7]}`);
 }
 
 // 3. API route validation checks

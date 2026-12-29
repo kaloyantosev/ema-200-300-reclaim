@@ -126,15 +126,14 @@
   });
 
   function chartColors() {
-    const dark = isDarkTheme();
     return {
-      bg: dark ? "#111115" : "#ffffff",
-      text: dark ? "#92929e" : "#52525b",
-      grid: dark ? "rgba(255,255,255,0.045)" : "rgba(24,24,27,0.055)",
-      sep: dark ? "rgba(255,255,255,0.10)" : "rgba(24,24,27,0.12)",
-      qDiv: dark ? "rgba(255,255,255,0.10)" : "rgba(24,24,27,0.09)",
-      zero: dark ? "rgba(255,255,255,0.42)" : "rgba(24,24,27,0.38)",
-      bound: dark ? "rgba(255,255,255,0.18)" : "rgba(24,24,27,0.16)",
+      bg: "#000000",
+      text: "#9a9aa6",
+      grid: "rgba(255,255,255,0.04)",
+      sep: "rgba(255,255,255,0.12)",
+      qDiv: "rgba(255,255,255,0.10)",
+      zero: "rgba(255,255,255,0.42)",
+      bound: "rgba(255,255,255,0.18)",
     };
   }
 
@@ -447,7 +446,6 @@
     const haData = [];
     const e65Data = [];
     const e300Data = [];
-    const qAvgData = [];
     const tmeoLineData = [];
     const tmeoShadeData = [];
     const rowByTime = new Map();
@@ -459,9 +457,6 @@
       haData.push({ time, open: r[1], high: r[2], low: r[3], close: r[4] });
       e65Data.push(r[5] == null ? { time } : { time, value: r[5] });
       e300Data.push(r[6] == null ? { time } : { time, value: r[6] });
-      if (isDaily) {
-        qAvgData.push(r[8] == null ? { time } : { time, value: r[8] });
-      }
       const prevTmeo = i > 0 ? rows[i - 1][7] : null;
       const curTmeo = r[7];
       if (curTmeo == null) {
@@ -492,62 +487,34 @@
     const candlesSeries = chart.addSeries(
       LWC.CandlestickSeries,
       {
-        upColor: "#10b981",
-        downColor: "#ef4444",
-        wickUpColor: "#10b981",
-        wickDownColor: "#ef4444",
+        upColor: "#f7c924",
+        downColor: "#ea6608",
+        wickUpColor: "#f7c924",
+        wickDownColor: "#ea6608",
         borderVisible: false,
         priceLineVisible: true,
+        priceLineColor: "#d4b22a",
+        priceLineStyle: LWC.LineStyle.Dotted,
         lastValueVisible: true,
       },
       0
     );
     candlesSeries.setData(haData);
 
-    // Quarterly running average price (Daily only, dotted aqua step line from tmeo.pine)
-    if (isDaily && qAvgData.length) {
-      const qAvgSeries = chart.addSeries(
-        LWC.LineSeries,
-        {
-          ...quiet,
-          color: "rgba(91, 192, 222, 0.58)",
-          lineWidth: 1,
-          lineStyle: LWC.LineStyle.Dotted,
-          lineType: LWC.LineType.WithSteps,
-        },
-        0
-      );
-      qAvgSeries.setData(qAvgData);
-    }
-
-    // EMA 65 & EMA 300
+    // EMA 65 (yellow) & EMA 300 (purple)
     const s65 = chart.addSeries(
       LWC.LineSeries,
-      { ...quiet, color: "#38bdf8", lineWidth: 2, lastValueVisible: true },
+      { ...quiet, color: "#facc15", lineWidth: 2, lastValueVisible: true },
       0
     );
     s65.setData(e65Data);
 
     const s300 = chart.addSeries(
       LWC.LineSeries,
-      { ...quiet, color: "#f59e0b", lineWidth: 2, lastValueVisible: true },
+      { ...quiet, color: "#a855f7", lineWidth: 2, lastValueVisible: true },
       0
     );
     s300.setData(e300Data);
-
-    // Cross markers
-    const markers = (data.markers || [])
-      .filter((m) => rowByTime.has(m.time))
-      .map((m) => ({
-        time: m.time,
-        position: m.dir === "U" ? "belowBar" : "aboveBar",
-        shape: m.dir === "U" ? "arrowUp" : "arrowDown",
-        color: m.dir === "U" ? "#10b981" : "#ef4444",
-        text: m.inWeek ? (m.kind === "both" ? "65+300" : "65") : "",
-      }));
-    if (markers.length && typeof LWC.createSeriesMarkers === "function") {
-      LWC.createSeriesMarkers(candlesSeries, markers);
-    }
 
     // 2. TMEO+Q Oscillator Pane (pane 1, fixed [-100, 100])
     const oscAutoscale = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
@@ -617,14 +584,14 @@
       scaleMargins: { top: 0.1, bottom: 0.1 },
     });
 
-    // Default visible window: 2 months back, showing complete price action
-    const reset2M = () => {
-      const from = Math.max(0, data.twoMonthIdx ?? Math.max(0, rows.length - (isDaily ? 44 : 170)));
+    // Default visible window: 4 months back, showing complete price action
+    const reset4M = () => {
+      const from = Math.max(0, data.fourMonthIdx ?? Math.max(0, rows.length - (isDaily ? 86 : 340)));
       const to = Math.max(from + 10, rows.length - 1 + 4);
       chart.timeScale().setVisibleLogicalRange({ from, to });
       chart.priceScale("right", 0).applyOptions({ autoScale: true });
     };
-    reset2M();
+    reset4M();
 
     // Crosshair readout
     const setReadout = (r) => {
@@ -661,7 +628,7 @@
     }
 
     if (statusEl) statusEl.classList.add("hidden");
-    activeCharts.set(cardId, { chart, reset2M, data, tf, el: cardEl, mountEl });
+    activeCharts.set(cardId, { chart, reset4M, data, tf, el: cardEl, mountEl });
     evictFarCharts(cardId);
   }
 
@@ -743,9 +710,8 @@
         <div class="chart-bar">
           <div class="chart-legend">
             <span class="lg-pill">${TF_META[tf].label} &middot; LOG</span>
-            <span class="lg-item"><span class="lg-dot" style="background:#38bdf8"></span>EMA 65</span>
-            <span class="lg-item"><span class="lg-dot" style="background:#f59e0b"></span>EMA 300</span>
-            <span class="lg-item lg-qavg${tf === "1d" ? "" : " hidden"}"><span class="lg-dot" style="background:#5bc0de"></span>Q-Avg</span>
+            <span class="lg-item"><span class="lg-dot" style="background:#facc15"></span>EMA 65</span>
+            <span class="lg-item"><span class="lg-dot" style="background:#a855f7"></span>EMA 300</span>
             <span class="chart-readout"></span>
           </div>
           <div class="chart-tools">
@@ -757,7 +723,7 @@
             }
             <button class="ct-btn zoom-out" type="button" title="Zoom out">&minus;</button>
             <button class="ct-btn zoom-in" type="button" title="Zoom in">+</button>
-            <button class="ct-btn reset-2m" type="button" title="Reset to 2 months">2M</button>
+            <button class="ct-btn reset-4m" type="button" title="Reset to 4 months">4M</button>
           </div>
         </div>
         <div class="chart-stage">
@@ -832,7 +798,7 @@
     card.querySelector(".star-btn").addEventListener("click", () => toggleStar(row, card.dataset.tf, group));
     card.querySelector(".zoom-out").addEventListener("click", () => zoomChart(cardId, 1.45));
     card.querySelector(".zoom-in").addEventListener("click", () => zoomChart(cardId, 0.7));
-    card.querySelector(".reset-2m").addEventListener("click", () => activeCharts.get(cardId)?.reset2M());
+    card.querySelector(".reset-4m").addEventListener("click", () => activeCharts.get(cardId)?.reset4M());
 
     if (showTfToggle) {
       card.querySelectorAll(".tf-sw").forEach((btn) => {
@@ -843,8 +809,6 @@
           card.querySelectorAll(".tf-sw").forEach((b) => b.classList.toggle("active", b.dataset.sw === nextTf));
           const pill = card.querySelector(".lg-pill");
           if (pill) pill.textContent = `${TF_META[nextTf].label} · LOG`;
-          const qavg = card.querySelector(".lg-qavg");
-          if (qavg) qavg.classList.toggle("hidden", nextTf !== "1d");
           const nextTvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}&interval=${TF_META[nextTf].tvInt}`;
           card.querySelectorAll(".ticker-sym, .tv-link").forEach((a) => (a.href = nextTvUrl));
           const starObj = state.stars.find((s) => s.t === row.t);

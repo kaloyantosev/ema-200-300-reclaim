@@ -33,7 +33,7 @@
   --star: #eab308;
   --star-bg: rgba(234, 179, 8, 0.14);
   --star-bd: rgba(234, 179, 8, 0.42);
-  --chart-bg: #ffffff;
+  --chart-bg: #000000;
   --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
@@ -63,7 +63,7 @@
     --star: #facc15;
     --star-bg: rgba(250, 204, 21, 0.16);
     --star-bd: rgba(250, 204, 21, 0.45);
-    --chart-bg: #111115;
+    --chart-bg: #000000;
     color-scheme: dark;
   }
 }
@@ -91,7 +91,7 @@
   --star: #facc15;
   --star-bg: rgba(250, 204, 21, 0.16);
   --star-bd: rgba(250, 204, 21, 0.45);
-  --chart-bg: #111115;
+  --chart-bg: #000000;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -922,7 +922,7 @@ body {
     <div id="resultsHost">
       <div class="prompt-card">
         <h3>Choose Timeframe, Cross &amp; Signal, then click OK</h3>
-        <p>Matching stocks will load below with Log Heikin Ashi charts (2M default), EMA 65 &amp; EMA 300, TMEO+Q oscillator, sorted by highest Recent / Avg Volume.</p>
+        <p>Matching stocks will load below with Log Heikin Ashi charts (4M default), EMA 65 &amp; EMA 300, TMEO+Q oscillator, sorted by highest Recent / Avg Volume.</p>
       </div>
     </div>
 
@@ -950,7 +950,7 @@ body {
   </div>
 
   <footer class="foot">
-    <span>Log Heikin Ashi charts &middot; Drag inside chart to pan history, drag axes or use &minus; / + / 2M to zoom &middot; Refresh auto-deletes data older than the current Monday.</span>
+    <span>Log Heikin Ashi charts &middot; Drag inside chart to pan history, drag axes or use &minus; / + / 4M to zoom &middot; Refresh auto-deletes data older than the current Monday.</span>
     <span id="footRight">Not investment advice.</span>
   </footer>
 </main>
