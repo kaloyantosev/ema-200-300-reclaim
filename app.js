@@ -1,266 +1,1056 @@
 (() => {
   const DATA_BRANCH = "https://raw.githubusercontent.com/kaloyantosev/ema-200-300-reclaim/data";
-  const CACHE_KEY = "ha_ema_tmeo_v6";
+  const CACHE_KEY = "ha_ema_tmeo_v7";
+  const LEGACY_CACHE_KEYS = ["ha_ema_tmeo_v6"];
+  const STARS_KEY = "ha_ema_tmeo_stars_v1";
+  const PAGE_SIZE = 20;
+  const MAX_ACTIVE_CHARTS = 24;
+  const MAX_CHART_CONCURRENCY = 4;
 
   const TF_META = {
-    "4h": { label: "4 Hour", tvInt: "240" },
-    "1d": { label: "Daily", tvInt: "D" },
+    "4h": { label: "4H", longLabel: "4 Hour", tvInt: "240" },
+    "1d": { label: "Daily", longLabel: "Daily", tvInt: "D" },
+  };
+  const GROUP_LABEL = {
+    both: "EMA 65 & 300",
+    ema65: "EMA 65 Only",
   };
 
-  // Compact positional row unpacker:
-  // [0:t, 1:n, 2:mc, 3:sec, 4:dir("U"|"D"), 5:at, 6:lastClose(1|0), 7:tmeo, 8:tmeoNow, 9:p, 10:chg, 11:e65, 12:e300, 13:stillValid(1|0)]
+  // Compact positional row unpacker (supports both v6 14-col and v7 17-col with vol/avgVol/rvol):
+  // [0:t, 1:n, 2:mc, 3:sec, 4:dir, 5:at, 6:lastClose, 7:tmeo, 8:tmeoNow, 9:p, 10:chg, 11:e65, 12:e300, 13:stillValid, 14:vol, 15:avgVol, 16:rvol]
   const unpack = (r) => ({
-    t: r[0], n: r[1], mc: r[2], sec: r[3], dir: r[4], at: r[5],
-    lastClose: !!r[6], tmeo: r[7], tmeoNow: r[8], p: r[9], chg: r[10],
-    e65: r[11], e300: r[12], stillValid: !!r[13],
+    t: r[0],
+    n: r[1],
+    mc: r[2],
+    sec: r[3],
+    dir: r[4],
+    at: r[5],
+    lastClose: !!r[6],
+    tmeo: r[7],
+    tmeoNow: r[8],
+    p: r[9],
+    chg: r[10],
+    e65: r[11],
+    e300: r[12],
+    stillValid: !!r[13],
+    vol: r.length > 14 ? r[14] : null,
+    avgVol: r.length > 15 ? r[15] : null,
+    rvol: r.length > 16 ? r[16] : null,
   });
 
   const state = {
     data: null,
-    dir: "all",       // "all" | "U" | "D"
-    window: "week",   // "week" | "last"
-    q: "",
-    sector: "",
-    minMcap: 500,
-    stillValid: false,
-    sortBy: {
-      "both:4h": "recent", "both:1d": "recent",
-      "ema65:4h": "recent", "ema65:1d": "recent",
+    storageOnline: false,
+    view: "screener", // "screener" | "stars"
+    // Pending filter selections (applied on OK click)
+    draft: {
+      tf: "1d",       // "4h" | "1d"
+      group: "both",  // "both" | "ema65"
+      dir: "all",     // "all" | "U" | "D"
+      window: "week", // "week" | "last"
+      q: "",
     },
+    applied: null,    // copy of draft once user clicks OK
+    matchedRows: [],
+    renderedCount: 0,
+    stars: [],
+    starSort: "rvol", // "rvol" | "added"
     scanAbort: null,
   };
 
-  // Theme
+  // Chart data cache & active LightweightCharts instances
+  const chartDataCache = new Map();
+  const chartInFlight = new Map();
+  const activeCharts = new Map(); // cardId -> { chart, series, data, tf, el, mountEl }
+  let chartObserver = null;
+  let fetchQueueRunning = 0;
+  const fetchQueue = [];
+
+  // Formatters
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const fmtMcap = (m) =>
+    m == null
+      ? "—"
+      : m >= 1000
+      ? `$${(m / 1000).toFixed(m >= 10000 ? 0 : 1)}B`
+      : `$${Math.round(m)}M`;
+  const fmtVol = (v) => {
+    if (v == null || !Number.isFinite(v)) return "—";
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+    return String(Math.round(v));
+  };
+  const fmtRvol = (rv) => (rv == null || !Number.isFinite(rv) ? "—" : `${rv.toFixed(2)}x`);
+  const fmtPrice = (p) => (p == null || !Number.isFinite(p) ? "—" : `$${p.toFixed(2)}`);
+  const fmtChg = (c) => (c == null || !Number.isFinite(c) ? "—" : `${c > 0 ? "+" : ""}${c.toFixed(1)}%`);
+  const fmtDur = (sec) => {
+    sec = Math.max(0, Math.round(sec));
+    const m = Math.floor(sec / 60),
+      s = sec % 60;
+    return m > 0 ? `${m}m ${s}s` : `${s}s`;
+  };
+  const hexA = (hex, a) =>
+    `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+
+  const fmtETAxis = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  function isDarkTheme() {
+    const t = document.documentElement.getAttribute("data-theme");
+    if (t === "dark") return true;
+    if (t === "light") return false;
+    return matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+
+  // Theme toggle
   const root = document.documentElement;
   const savedTheme = localStorage.getItem("theme");
   if (savedTheme === "dark" || savedTheme === "light") root.setAttribute("data-theme", savedTheme);
   document.getElementById("themeBtn").addEventListener("click", () => {
-    const cur = root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const next = cur === "dark" ? "light" : "dark";
+    const next = isDarkTheme() ? "light" : "dark";
     root.setAttribute("data-theme", next);
     localStorage.setItem("theme", next);
+    applyThemeToActiveCharts();
   });
 
-  const fmtMcap = (m) => (m == null ? "—" : m >= 1000 ? `$${(m / 1000).toFixed(m >= 10000 ? 0 : 1)}B` : `$${Math.round(m)}M`);
-  const fmtPrice = (p) => (p == null ? "—" : `$${p.toFixed(2)}`);
-  const fmtChg = (c) => (c == null ? "—" : `${c > 0 ? "+" : ""}${c.toFixed(1)}%`);
-  const fmtDur = (sec) => {
-    sec = Math.max(0, Math.round(sec));
-    const m = Math.floor(sec / 60), s = sec % 60;
-    return m > 0 ? `${m}m ${s}s` : `${s}s`;
-  };
-  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-  function sortRows(rows, mode) {
-    const out = rows.slice();
-    if (mode === "mcap") out.sort((a, b) => (b.mc ?? 0) - (a.mc ?? 0));
-    else if (mode === "tmeo") out.sort((a, b) => Math.abs(a.tmeo ?? 99) - Math.abs(b.tmeo ?? 99));
-    else if (mode === "chg") out.sort((a, b) => (b.chg ?? -999) - (a.chg ?? -999));
-    else {
-      out.sort(
-        (a, b) =>
-          (b.lastClose ? 1 : 0) - (a.lastClose ? 1 : 0) ||
-          String(b.at).localeCompare(String(a.at)) ||
-          (b.mc ?? 0) - (a.mc ?? 0)
-      );
-    }
-    return out;
+  function chartColors() {
+    const dark = isDarkTheme();
+    return {
+      bg: dark ? "#111115" : "#ffffff",
+      text: dark ? "#92929e" : "#52525b",
+      grid: dark ? "rgba(255,255,255,0.045)" : "rgba(24,24,27,0.055)",
+      sep: dark ? "rgba(255,255,255,0.10)" : "rgba(24,24,27,0.12)",
+      qDiv: dark ? "rgba(255,255,255,0.10)" : "rgba(24,24,27,0.09)",
+      zero: dark ? "rgba(255,255,255,0.42)" : "rgba(24,24,27,0.38)",
+      bound: dark ? "rgba(255,255,255,0.18)" : "rgba(24,24,27,0.16)",
+    };
   }
 
-  function filterRows(rawRows) {
-    const q = state.q.trim().toLowerCase();
+  function applyThemeToActiveCharts() {
+    const c = chartColors();
+    for (const entry of activeCharts.values()) {
+      try {
+        entry.chart.applyOptions({
+          layout: {
+            background: { type: "solid", color: c.bg },
+            textColor: c.text,
+            panes: { separatorColor: c.sep },
+          },
+          grid: {
+            vertLines: { color: c.grid },
+            horzLines: { color: c.grid },
+          },
+        });
+      } catch {}
+    }
+  }
+
+  // Stars persistence (localStorage + Vercel Blob /api/stars)
+  function loadLocalStars() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STARS_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalStars() {
+    try {
+      localStorage.setItem(STARS_KEY, JSON.stringify(state.stars));
+    } catch {}
+  }
+
+  async function syncStarsToCloud() {
+    saveLocalStars();
+    try {
+      const r = await fetch("/api/stars", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stars: state.stars }),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        if (j.storage) setStorageStatus("Vercel Blob synced");
+      }
+    } catch {}
+  }
+
+  function isStarred(ticker) {
+    return state.stars.some((s) => s.t === ticker);
+  }
+
+  function updateStarBadges() {
+    const n = state.stars.length;
+    document.getElementById("starCountBadge").textContent = String(n);
+    document.getElementById("starsHeadingCount").textContent = String(n);
+    document.querySelectorAll(".star-btn[data-ticker]").forEach((btn) => {
+      const starred = isStarred(btn.dataset.ticker);
+      btn.classList.toggle("starred", starred);
+      btn.innerHTML = starred ? "&#9733;" : "&#9734;";
+      btn.title = starred ? "Remove from Saved" : "Save stock (Star)";
+    });
+  }
+
+  function toggleStar(row, tf, group) {
+    const idx = state.stars.findIndex((s) => s.t === row.t);
+    if (idx >= 0) {
+      state.stars.splice(idx, 1);
+    } else {
+      state.stars.unshift({
+        t: row.t,
+        n: row.n,
+        mc: row.mc,
+        sec: row.sec,
+        tf: tf || row.tf || "1d",
+        group: group || row.group || "both",
+        dir: row.dir || "U",
+        at: row.at || "",
+        p: row.p ?? null,
+        chg: row.chg ?? null,
+        tmeo: row.tmeo ?? null,
+        vol: row.vol ?? null,
+        avgVol: row.avgVol ?? null,
+        rvol: row.rvol ?? null,
+        starredAt: new Date().toISOString(),
+      });
+    }
+    updateStarBadges();
+    syncStarsToCloud();
+    if (state.view === "stars") renderStarsView();
+  }
+
+  // Filtering & sorting by Recent Volume / Average Volume descending
+  function getMatchingRows(filter) {
+    if (!state.data?.boxes) return [];
+    const rawRows = state.data.boxes?.[filter.group]?.[filter.tf] || [];
+    const q = (filter.q || "").trim().toLowerCase();
     const out = [];
     for (const raw of rawRows) {
       const r = Array.isArray(raw) ? unpack(raw) : raw;
-      if (state.dir !== "all" && r.dir !== state.dir) continue;
-      if (state.window === "last" && !r.lastClose) continue;
-      if ((r.mc ?? 0) < state.minMcap) continue;
-      if (state.sector && r.sec !== state.sector) continue;
-      if (state.stillValid && !r.stillValid) continue;
+      if (filter.dir !== "all" && r.dir !== filter.dir) continue;
+      if (filter.window === "last" && !r.lastClose) continue;
       if (q && !r.t.toLowerCase().includes(q) && !r.n.toLowerCase().includes(q)) continue;
       out.push(r);
     }
+    // Primary sort: highest Recent Volume vs Average Volume (rvol) descending
+    out.sort(
+      (a, b) =>
+        (b.rvol ?? -1) - (a.rvol ?? -1) ||
+        (b.lastClose ? 1 : 0) - (a.lastClose ? 1 : 0) ||
+        String(b.at).localeCompare(String(a.at)) ||
+        (b.mc ?? 0) - (a.mc ?? 0)
+    );
     return out;
   }
 
-  function renderBox(el) {
-    const group = el.dataset.group;
-    const tf = el.dataset.tf;
-    const key = `${group}:${tf}`;
-    const meta = TF_META[tf];
-    const rawRows = state.data?.boxes?.[group]?.[tf] || [];
-    const filtered = sortRows(filterRows(rawRows), state.sortBy[key]);
-    const excl = state.data?.filteredByTmeo?.[group]?.[tf] ?? 0;
-    const closeLabel = state.data?.marketClosedToday ? "TODAY" : "LAST CLOSE";
+  function filtersEqual(a, b) {
+    if (!a || !b) return false;
+    return a.tf === b.tf && a.group === b.group && a.dir === b.dir && a.window === b.window && a.q === b.q;
+  }
 
-    const rowsHtml = filtered.length
-      ? filtered
-          .map((r) => {
-            const tvSym = r.t.replace("-", ".");
-            const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}&interval=${meta.tvInt}`;
-            const chgCls = r.chg > 0 ? "pos" : r.chg < 0 ? "neg" : "muted";
-            const dirTag = r.dir === "U"
-              ? '<span class="dir-tag dir-up">&#9650; UP</span>'
-              : '<span class="dir-tag dir-dn">&#9660; DN</span>';
-            const tmeoCls = Math.abs(r.tmeo) >= 28 ? "tmeo-pill near" : "tmeo-pill";
-            const tip = `HA Cross ${r.dir === "U" ? "UP" : "DOWN"} | Cross TMEO: ${r.tmeo} | Current TMEO: ${r.tmeoNow ?? "—"} | EMA65: ${r.e65} | EMA300: ${r.e300} | ${r.sec}`;
-            return `<tr>
-              <td>
-                <div class="sym-cell">
-                  <div class="sym-row">
-                    <a class="sym-link" href="${tvUrl}" target="_blank" rel="noopener">${esc(r.t)}</a>
-                    ${dirTag}
-                    ${r.lastClose ? `<span class="close-tag">${closeLabel}</span>` : ""}
-                  </div>
-                  <span class="sym-name" title="${esc(r.n)} · ${esc(r.sec)}">${esc(r.n)}</span>
-                </div>
-              </td>
-              <td class="r num mono">
-                <div>${fmtPrice(r.p)}</div>
-                <div class="${chgCls}" style="font-size:10.5px">${fmtChg(r.chg)}</div>
-              </td>
-              <td class="r num mono muted">${fmtMcap(r.mc)}</td>
-              <td class="r num" title="${esc(tip)}"><span class="${tmeoCls}">${r.tmeo.toFixed(1)}</span></td>
-              <td class="r time-cell">${esc(r.at.slice(5))}</td>
-            </tr>`;
-          })
-          .join("")
-      : `<tr><td colspan="5" class="empty">No matching crosses on ${meta.label}</td></tr>`;
+  function syncFilterUI() {
+    const d = state.draft;
+    document.getElementById("tf4h").className = d.tf === "4h" ? "active" : "";
+    document.getElementById("tf1d").className = d.tf === "1d" ? "active" : "";
+    document.getElementById("grpBoth").className = d.group === "both" ? "active" : "";
+    document.getElementById("grp65").className = d.group === "ema65" ? "active" : "";
+    document.getElementById("dirAll").className = d.dir === "all" ? "active" : "";
+    document.getElementById("dirUp").className = d.dir === "U" ? "active-up" : "";
+    document.getElementById("dirDn").className = d.dir === "D" ? "active-dn" : "";
+    document.getElementById("winWeek").className = d.window === "week" ? "active" : "";
+    document.getElementById("winLast").className = d.window === "last" ? "active" : "";
 
-    el.innerHTML = `
-      <div class="box-head">
-        <div class="box-title-wrap">
-          <span class="tf-badge">${meta.label}</span>
-          <span class="count-badge">${filtered.length}</span>
-          <span class="box-sub" title="Crosses excluded because TMEO > +36 (Up) or < -36 (Down)">${excl} TMEO excl</span>
-        </div>
-        <select class="box-sort" aria-label="Sort ${meta.label}">
-          <option value="recent"${state.sortBy[key] === "recent" ? " selected" : ""}>Recent</option>
-          <option value="mcap"${state.sortBy[key] === "mcap" ? " selected" : ""}>MCap</option>
-          <option value="tmeo"${state.sortBy[key] === "tmeo" ? " selected" : ""}>Mid TMEO</option>
-          <option value="chg"${state.sortBy[key] === "chg" ? " selected" : ""}>1D %</option>
-        </select>
-      </div>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Stock</th>
-              <th class="r">Price</th>
-              <th class="r">MCap</th>
-              <th class="r">TMEO</th>
-              <th class="r">Cross (ET)</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>`;
+    const previewCount = getMatchingRows(d).length;
+    document.getElementById("okCount").textContent = String(previewCount);
+    const applyBtn = document.getElementById("applyBtn");
+    applyBtn.classList.toggle("dirty", Boolean(state.applied && !filtersEqual(state.draft, state.applied)));
+  }
 
-    el.querySelector(".box-sort").addEventListener("change", (e) => {
-      state.sortBy[key] = e.target.value;
-      renderBox(el);
+  // Bounded chart fetch queue
+  function enqueueChartFetch(key, fn) {
+    return new Promise((resolve, reject) => {
+      fetchQueue.push({ key, fn, resolve, reject });
+      drainFetchQueue();
     });
   }
 
-  function renderAll() {
-    if (!state.data) return;
-    let shownU = 0, shownD = 0;
-    document.querySelectorAll(".box[data-group]").forEach((el) => {
-      renderBox(el);
-      const rows = filterRows(state.data.boxes?.[el.dataset.group]?.[el.dataset.tf] || []);
-      for (const r of rows) if (r.dir === "U") shownU++; else shownD++;
-    });
-    const totalExcl = Object.values(state.data.filteredByTmeo || {}).reduce(
-      (s, g) => s + Object.values(g).reduce((a, b) => a + b, 0),
-      0
-    );
-    document.getElementById("ruleSummary").innerHTML =
-      `<span><strong>${shownU + shownD}</strong> shown (<span class="pos">&#9650;${shownU}</span> / <span class="neg">&#9660;${shownD}</span>) &middot; <strong>${totalExcl}</strong> blocked by TMEO</span>`;
+  function drainFetchQueue() {
+    while (fetchQueueRunning < MAX_CHART_CONCURRENCY && fetchQueue.length > 0) {
+      const job = fetchQueue.shift();
+      fetchQueueRunning++;
+      job
+        .fn()
+        .then(job.resolve, job.reject)
+        .finally(() => {
+          fetchQueueRunning--;
+          drainFetchQueue();
+        });
+    }
   }
 
-  function populateSectors(data) {
-    const secs = new Set();
-    for (const g of Object.values(data.boxes || {})) {
-      for (const rows of Object.values(g)) {
-        for (const r of rows) {
-          const sec = Array.isArray(r) ? r[3] : r.sec;
-          if (sec) secs.add(sec);
+  function fetchChartData(symbol, tf) {
+    const latestClosedDate = state.data?.latestClosedDate || "";
+    const weekStart = state.data?.weekStart || "";
+    const cacheKey = `${symbol}:${tf}:${latestClosedDate}`;
+    if (chartDataCache.has(cacheKey)) return Promise.resolve(chartDataCache.get(cacheKey));
+    if (chartInFlight.has(cacheKey)) return chartInFlight.get(cacheKey);
+
+    const p = enqueueChartFetch(cacheKey, async () => {
+      const qs = new URLSearchParams({ symbol, tf });
+      if (latestClosedDate) qs.set("latestClosedDate", latestClosedDate);
+      if (weekStart) qs.set("weekStart", weekStart);
+      const r = await fetch(`/api/chart?${qs.toString()}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json();
+      chartDataCache.set(cacheKey, data);
+      return data;
+    }).finally(() => {
+      chartInFlight.delete(cacheKey);
+    });
+
+    chartInFlight.set(cacheKey, p);
+    return p;
+  }
+
+  function disposeChart(cardId) {
+    const entry = activeCharts.get(cardId);
+    if (!entry) return;
+    try {
+      entry.chart.remove();
+    } catch {}
+    activeCharts.delete(cardId);
+  }
+
+  function disposeAllCharts() {
+    for (const id of [...activeCharts.keys()]) disposeChart(id);
+    if (chartObserver) {
+      chartObserver.disconnect();
+      chartObserver = null;
+    }
+  }
+
+  function evictFarCharts(keepCardId) {
+    if (activeCharts.size <= MAX_ACTIVE_CHARTS) return;
+    const vh = window.innerHeight || 900;
+    const ranked = [];
+    for (const [id, entry] of activeCharts.entries()) {
+      if (id === keepCardId) continue;
+      const rect = entry.el.getBoundingClientRect();
+      const dist = rect.bottom < 0 ? -rect.bottom : rect.top > vh ? rect.top - vh : 0;
+      ranked.push({ id, dist });
+    }
+    ranked.sort((a, b) => b.dist - a.dist);
+    while (activeCharts.size > MAX_ACTIVE_CHARTS - 2 && ranked.length) {
+      const victim = ranked.shift();
+      if (victim.dist === 0) break;
+      disposeChart(victim.id);
+      const cardEl = document.querySelector(`.stock-card[data-card-id="${victim.id}"]`);
+      if (cardEl) {
+        const st = cardEl.querySelector(".chart-status");
+        if (st) {
+          st.classList.remove("hidden");
+          st.textContent = "Scroll to reload chart";
         }
       }
     }
-    const sel = document.getElementById("sectorSel");
-    const prev = sel.value;
-    sel.innerHTML = '<option value="">All Sectors</option>';
-    [...secs].sort().forEach((s) => {
-      const opt = document.createElement("option");
-      opt.value = s;
-      opt.textContent = s;
-      sel.appendChild(opt);
+  }
+
+  // Exact TMEO+Q 5-state coloring from tmeo.pine
+  function tmeoColor(val, prevVal) {
+    if (val == null || prevVal == null) return "#808080";
+    const delta = val - prevVal;
+    if (val >= 40) return delta >= 0 ? "#00ff88" : "#ffcc00";
+    if (val <= -40) return delta <= 0 ? "#ff0055" : "#ff6600";
+    return "#808080";
+  }
+
+  function renderChartIntoCard(cardEl, data, tf) {
+    const LWC = window.LightweightCharts;
+    const cardId = cardEl.dataset.cardId;
+    const mountEl = cardEl.querySelector(".chart-mount");
+    const statusEl = cardEl.querySelector(".chart-status");
+    const readoutEl = cardEl.querySelector(".chart-readout");
+    if (!LWC || !mountEl) return;
+
+    disposeChart(cardId);
+    mountEl.innerHTML = "";
+
+    const cols = chartColors();
+    const isDaily = tf === "1d";
+
+    const chart = LWC.createChart(mountEl, {
+      autoSize: true,
+      layout: {
+        background: { type: "solid", color: cols.bg },
+        textColor: cols.text,
+        fontFamily: "'Inter', system-ui, sans-serif",
+        fontSize: 11,
+        panes: { separatorColor: cols.sep },
+      },
+      grid: {
+        vertLines: { color: cols.grid },
+        horzLines: { color: cols.grid },
+      },
+      crosshair: {
+        mode: LWC.CrosshairMode.Normal,
+      },
+      rightPriceScale: {
+        mode: LWC.PriceScaleMode.Normal,
+        borderVisible: false,
+        autoScale: true,
+        scaleMargins: { top: 0.08, bottom: 0.08 },
+      },
+      timeScale: {
+        borderVisible: false,
+        timeVisible: !isDaily,
+        secondsVisible: false,
+        rightOffset: 4,
+      },
+      localization: !isDaily
+        ? {
+            timeFormatter: (t) =>
+              typeof t === "number" ? `${fmtETAxis.format(new Date(t * 1000))} ET` : String(t),
+          }
+        : undefined,
+      // Drag inside chart to pan & drag axes to zoom without trapping vertical page scroll
+      handleScroll: {
+        mouseWheel: false,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: false,
+      },
+      handleScale: {
+        mouseWheel: false,
+        pinch: true,
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
+      },
     });
-    if (secs.has(prev)) sel.value = prev;
+
+    const quiet = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+    const rows = data.candles || [];
+
+    // 1. Heikin Ashi Candles (pane 0)
+    const haData = [];
+    const e65Data = [];
+    const e300Data = [];
+    const qAvgData = [];
+    const tmeoLineData = [];
+    const tmeoShadeData = [];
+    const rowByTime = new Map();
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]; // [0:t, 1:ho, 2:hh, 3:hl, 4:hc, 5:e65, 6:e300, 7:tmeo, 8:qAvg]
+      const time = r[0];
+      rowByTime.set(time, r);
+      haData.push({ time, open: r[1], high: r[2], low: r[3], close: r[4] });
+      e65Data.push(r[5] == null ? { time } : { time, value: r[5] });
+      e300Data.push(r[6] == null ? { time } : { time, value: r[6] });
+      if (isDaily) {
+        qAvgData.push(r[8] == null ? { time } : { time, value: r[8] });
+      }
+      const prevTmeo = i > 0 ? rows[i - 1][7] : null;
+      const curTmeo = r[7];
+      if (curTmeo == null) {
+        tmeoLineData.push({ time });
+      } else {
+        const col = tmeoColor(curTmeo, prevTmeo);
+        tmeoLineData.push({ time, value: curTmeo, color: col });
+        tmeoShadeData.push({
+          time,
+          value: 100,
+          color: hexA(col, col === "#808080" ? 0.05 : 0.09),
+        });
+      }
+    }
+
+    // Quarterly vertical dividers on main chart (Daily only, matching tmeo.pine)
+    const qStarts = data.quarterStarts || [];
+    if (isDaily && qStarts.length) {
+      const qMain = chart.addSeries(
+        LWC.HistogramSeries,
+        { ...quiet, color: cols.qDiv, base: 0, priceScaleId: "quarters" },
+        0
+      );
+      qMain.setData(qStarts.map((t) => ({ time: t, value: 1 })));
+      qMain.priceScale().applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+    }
+
+    const candlesSeries = chart.addSeries(
+      LWC.CandlestickSeries,
+      {
+        upColor: "#10b981",
+        downColor: "#ef4444",
+        wickUpColor: "#10b981",
+        wickDownColor: "#ef4444",
+        borderVisible: false,
+        priceLineVisible: true,
+        lastValueVisible: true,
+      },
+      0
+    );
+    candlesSeries.setData(haData);
+
+    // Quarterly running average price (Daily only, dotted aqua step line from tmeo.pine)
+    if (isDaily && qAvgData.length) {
+      const qAvgSeries = chart.addSeries(
+        LWC.LineSeries,
+        {
+          ...quiet,
+          color: "rgba(91, 192, 222, 0.58)",
+          lineWidth: 1,
+          lineStyle: LWC.LineStyle.Dotted,
+          lineType: LWC.LineType.WithSteps,
+        },
+        0
+      );
+      qAvgSeries.setData(qAvgData);
+    }
+
+    // EMA 65 & EMA 300
+    const s65 = chart.addSeries(
+      LWC.LineSeries,
+      { ...quiet, color: "#38bdf8", lineWidth: 2, lastValueVisible: true },
+      0
+    );
+    s65.setData(e65Data);
+
+    const s300 = chart.addSeries(
+      LWC.LineSeries,
+      { ...quiet, color: "#f59e0b", lineWidth: 2, lastValueVisible: true },
+      0
+    );
+    s300.setData(e300Data);
+
+    // Cross markers
+    const markers = (data.markers || [])
+      .filter((m) => rowByTime.has(m.time))
+      .map((m) => ({
+        time: m.time,
+        position: m.dir === "U" ? "belowBar" : "aboveBar",
+        shape: m.dir === "U" ? "arrowUp" : "arrowDown",
+        color: m.dir === "U" ? "#10b981" : "#ef4444",
+        text: m.inWeek ? (m.kind === "both" ? "65+300" : "65") : "",
+      }));
+    if (markers.length && typeof LWC.createSeriesMarkers === "function") {
+      LWC.createSeriesMarkers(candlesSeries, markers);
+    }
+
+    // 2. TMEO+Q Oscillator Pane (pane 1, fixed [-100, 100])
+    const oscAutoscale = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
+
+    if (tmeoShadeData.length) {
+      const shadeSeries = chart.addSeries(
+        LWC.HistogramSeries,
+        { ...quiet, base: -100, autoscaleInfoProvider: oscAutoscale },
+        1
+      );
+      shadeSeries.setData(tmeoShadeData);
+    }
+
+    if (isDaily && qStarts.length) {
+      const qOsc = chart.addSeries(
+        LWC.HistogramSeries,
+        { ...quiet, color: cols.qDiv, base: -100, autoscaleInfoProvider: oscAutoscale },
+        1
+      );
+      qOsc.setData(qStarts.map((t) => ({ time: t, value: 100 })));
+    }
+
+    const tmeoSeries = chart.addSeries(
+      LWC.LineSeries,
+      {
+        ...quiet,
+        color: "#808080",
+        lineWidth: 2.5,
+        lastValueVisible: true,
+        autoscaleInfoProvider: oscAutoscale,
+      },
+      1
+    );
+    tmeoSeries.setData(tmeoLineData);
+
+    const refLevels = [
+      { price: 100, color: cols.bound, style: LWC.LineStyle.Solid },
+      { price: 40, color: "rgba(16, 185, 129, 0.55)", style: LWC.LineStyle.Dotted },
+      { price: 0, color: cols.zero, style: LWC.LineStyle.Solid },
+      { price: -40, color: "rgba(239, 68, 68, 0.55)", style: LWC.LineStyle.Dotted },
+      { price: -100, color: cols.bound, style: LWC.LineStyle.Solid },
+    ];
+    for (const lv of refLevels) {
+      tmeoSeries.createPriceLine({
+        price: lv.price,
+        color: lv.color,
+        lineWidth: 1,
+        lineStyle: lv.style,
+        axisLabelVisible: false,
+      });
+    }
+
+    const panes = chart.panes();
+    if (panes[1]) panes[1].setHeight(138);
+
+    // Pane 0 = Logarithmic price scale; Pane 1 (TMEO+Q -100..+100) = Normal linear scale
+    chart.priceScale("right", 0).applyOptions({
+      mode: LWC.PriceScaleMode.Logarithmic,
+      borderVisible: false,
+      autoScale: true,
+      scaleMargins: { top: 0.08, bottom: 0.08 },
+    });
+    chart.priceScale("right", 1).applyOptions({
+      mode: LWC.PriceScaleMode.Normal,
+      borderVisible: false,
+      autoScale: true,
+      scaleMargins: { top: 0.1, bottom: 0.1 },
+    });
+
+    // Default visible window: 2 months back, showing complete price action
+    const reset2M = () => {
+      const from = Math.max(0, data.twoMonthIdx ?? Math.max(0, rows.length - (isDaily ? 44 : 170)));
+      const to = Math.max(from + 10, rows.length - 1 + 4);
+      chart.timeScale().setVisibleLogicalRange({ from, to });
+      chart.priceScale("right", 0).applyOptions({ autoScale: true });
+    };
+    reset2M();
+
+    // Crosshair readout
+    const setReadout = (r) => {
+      if (!readoutEl || !r) return;
+      const tVal = r[7] != null ? r[7].toFixed(1) : "—";
+      readoutEl.textContent = `HA ${fmtPrice(r[4])} · E65 ${fmtPrice(r[5])} · E300 ${fmtPrice(r[6])} · TMEO ${tVal}`;
+    };
+    if (rows.length) setReadout(rows[rows.length - 1]);
+    chart.subscribeCrosshairMove((param) => {
+      if (!param?.time) {
+        if (rows.length) setReadout(rows[rows.length - 1]);
+        return;
+      }
+      const r = rowByTime.get(param.time);
+      if (r) setReadout(r);
+    });
+
+    // Update right panel live volume stats if the row came from an older snapshot without rvol
+    if (data.rvol != null) {
+      const rvolNum = cardEl.querySelector(".rvol-num");
+      const rvolSub = cardEl.querySelector(".rvol-sub");
+      const rvolFill = cardEl.querySelector(".rvol-fill");
+      if (rvolNum && rvolNum.dataset.hydrated !== "1") {
+        const cls = data.rvol >= 1.5 ? "hot" : data.rvol >= 1.0 ? "warm" : "cool";
+        rvolNum.textContent = fmtRvol(data.rvol);
+        rvolNum.className = `rvol-num ${cls}`;
+        rvolNum.dataset.hydrated = "1";
+        if (rvolSub) rvolSub.textContent = `${fmtVol(data.vol)} vs ${fmtVol(data.avgVol)} (20D avg)`;
+        if (rvolFill) {
+          rvolFill.style.width = `${Math.min(100, Math.round((data.rvol / 3) * 100))}%`;
+          rvolFill.className = `rvol-fill ${cls}`;
+        }
+      }
+    }
+
+    if (statusEl) statusEl.classList.add("hidden");
+    activeCharts.set(cardId, { chart, reset2M, data, tf, el: cardEl, mountEl });
+    evictFarCharts(cardId);
+  }
+
+  async function mountCardChart(cardEl) {
+    const cardId = cardEl.dataset.cardId;
+    if (activeCharts.has(cardId)) return;
+    const symbol = cardEl.dataset.symbol;
+    const tf = cardEl.dataset.tf;
+    const statusEl = cardEl.querySelector(".chart-status");
+    if (statusEl) {
+      statusEl.classList.remove("hidden");
+      statusEl.innerHTML = `<span class="spinner"></span><span>Loading ${esc(symbol)} (${TF_META[tf].label})...</span>`;
+    }
+    try {
+      const data = await fetchChartData(symbol, tf);
+      if (!document.body.contains(cardEl)) return;
+      if (cardEl.dataset.tf !== tf) return; // user switched TF on card while loading
+      renderChartIntoCard(cardEl, data, tf);
+    } catch (err) {
+      if (!document.body.contains(cardEl)) return;
+      if (statusEl) {
+        statusEl.classList.remove("hidden");
+        statusEl.textContent = `Chart unavailable for ${symbol} (${err.message})`;
+      }
+    }
+  }
+
+  function ensureObserver() {
+    if (chartObserver) return chartObserver;
+    chartObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            mountCardChart(entry.target);
+          }
+        }
+      },
+      { rootMargin: "420px 0px" }
+    );
+    return chartObserver;
+  }
+
+  function zoomChart(cardId, factor) {
+    const entry = activeCharts.get(cardId);
+    if (!entry) return;
+    const ts = entry.chart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    if (!range) return;
+    const span = range.to - range.from;
+    const nextSpan = Math.max(15, Math.min(entry.data.candles.length + 20, span * factor));
+    const right = range.to;
+    ts.setVisibleLogicalRange({ from: right - nextSpan, to: right });
+  }
+
+  function buildStockCard(row, tf, group, opts = {}) {
+    const cardId = `${opts.prefix || "s"}_${row.t}_${tf}_${Math.random().toString(36).slice(2, 7)}`;
+    const card = document.createElement("article");
+    card.className = "stock-card";
+    card.dataset.cardId = cardId;
+    card.dataset.symbol = row.t;
+    card.dataset.tf = tf;
+
+    const starred = isStarred(row.t);
+    const tvSym = row.t.replace("-", ".");
+    const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}&interval=${TF_META[tf].tvInt}`;
+    const dirHtml =
+      row.dir === "D"
+        ? '<span class="dir-tag dir-dn">&#9660; CROSS DOWN</span>'
+        : '<span class="dir-tag dir-up">&#9650; CROSS UP</span>';
+    const closeLabel = state.data?.marketClosedToday ? "TODAY" : "LAST CLOSE";
+    const rvol = row.rvol;
+    const rvolCls = rvol == null ? "cool" : rvol >= 1.5 ? "hot" : rvol >= 1.0 ? "warm" : "cool";
+    const rvolBarW = rvol == null ? 0 : Math.min(100, Math.round((rvol / 3) * 100));
+    const chgCls = row.chg > 0 ? "pos" : row.chg < 0 ? "neg" : "muted";
+    const showTfToggle = Boolean(opts.allowTfToggle);
+
+    card.innerHTML = `
+      <div class="chart-col">
+        <div class="chart-bar">
+          <div class="chart-legend">
+            <span class="lg-pill">${TF_META[tf].label} &middot; LOG</span>
+            <span class="lg-item"><span class="lg-dot" style="background:#38bdf8"></span>EMA 65</span>
+            <span class="lg-item"><span class="lg-dot" style="background:#f59e0b"></span>EMA 300</span>
+            <span class="lg-item lg-qavg${tf === "1d" ? "" : " hidden"}"><span class="lg-dot" style="background:#5bc0de"></span>Q-Avg</span>
+            <span class="chart-readout"></span>
+          </div>
+          <div class="chart-tools">
+            ${
+              showTfToggle
+                ? `<button class="ct-btn tf-sw${tf === "4h" ? " active" : ""}" data-sw="4h" type="button">4H</button>
+                   <button class="ct-btn tf-sw${tf === "1d" ? " active" : ""}" data-sw="1d" type="button">1D</button>`
+                : ""
+            }
+            <button class="ct-btn zoom-out" type="button" title="Zoom out">&minus;</button>
+            <button class="ct-btn zoom-in" type="button" title="Zoom in">+</button>
+            <button class="ct-btn reset-2m" type="button" title="Reset to 2 months">2M</button>
+          </div>
+        </div>
+        <div class="chart-stage">
+          <div class="chart-mount"></div>
+          <div class="pane-badge">TMEO+Q (20, 5)</div>
+          <div class="chart-status"><span class="spinner"></span><span>Queued ${esc(row.t)}...</span></div>
+        </div>
+      </div>
+
+      <aside class="info-col">
+        <div class="info-head">
+          <div class="ticker-wrap">
+            <div class="ticker-line">
+              <a class="ticker-sym" href="${tvUrl}" target="_blank" rel="noopener">${esc(row.t)}</a>
+            </div>
+            <div class="company-name">${esc(row.n || row.t)}</div>
+          </div>
+          <button class="star-btn${starred ? " starred" : ""}" data-ticker="${esc(row.t)}" type="button" title="${starred ? "Remove from Saved" : "Save stock (Star)"}">
+            ${starred ? "&#9733;" : "&#9734;"}
+          </button>
+        </div>
+
+        <div class="badge-row">
+          ${dirHtml}
+          <span class="meta-tag">${esc(GROUP_LABEL[group] || "EMA 65 & 300")}</span>
+          ${row.lastClose ? `<span class="meta-tag">${closeLabel}</span>` : ""}
+        </div>
+
+        <div class="metric-stack">
+          <div class="metric-box rvol-box">
+            <div class="metric-k">Recent Vol / Avg Vol (20D)</div>
+            <div class="rvol-top">
+              <span class="rvol-num ${rvolCls}" data-hydrated="${rvol != null ? "1" : "0"}">${fmtRvol(rvol)}</span>
+            </div>
+            <div class="rvol-sub">${rvol != null ? `${fmtVol(row.vol)} vs ${fmtVol(row.avgVol)} avg` : "Loading volume..."}</div>
+            <div class="rvol-bar"><div class="rvol-fill ${rvolCls}" style="width:${rvolBarW}%"></div></div>
+          </div>
+
+          <div class="metric-box">
+            <div class="metric-k">Sector</div>
+            <div class="metric-v">${esc(row.sec || "Other")}</div>
+          </div>
+
+          <div class="metric-box">
+            <div class="metric-k">Market Cap</div>
+            <div class="metric-v mono num">${fmtMcap(row.mc)}</div>
+          </div>
+        </div>
+
+        <div class="info-foot">
+          <div class="info-foot-row">
+            <span>Close</span>
+            <span class="num">${fmtPrice(row.p)} <span class="${chgCls}">${fmtChg(row.chg)}</span></span>
+          </div>
+          <div class="info-foot-row">
+            <span>TMEO @ Cross</span>
+            <span class="num">${row.tmeo != null ? row.tmeo.toFixed(1) : "—"}</span>
+          </div>
+          <div class="info-foot-row">
+            <span>Signal (ET)</span>
+            <span>${esc(row.at || "—")}</span>
+          </div>
+          <div class="info-foot-row">
+            <span>External</span>
+            <a class="tv-link" href="${tvUrl}" target="_blank" rel="noopener">TradingView &nearr;</a>
+          </div>
+        </div>
+      </aside>
+    `;
+
+    // Card button bindings
+    card.querySelector(".star-btn").addEventListener("click", () => toggleStar(row, card.dataset.tf, group));
+    card.querySelector(".zoom-out").addEventListener("click", () => zoomChart(cardId, 1.45));
+    card.querySelector(".zoom-in").addEventListener("click", () => zoomChart(cardId, 0.7));
+    card.querySelector(".reset-2m").addEventListener("click", () => activeCharts.get(cardId)?.reset2M());
+
+    if (showTfToggle) {
+      card.querySelectorAll(".tf-sw").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextTf = btn.dataset.sw;
+          if (card.dataset.tf === nextTf) return;
+          card.dataset.tf = nextTf;
+          card.querySelectorAll(".tf-sw").forEach((b) => b.classList.toggle("active", b.dataset.sw === nextTf));
+          const pill = card.querySelector(".lg-pill");
+          if (pill) pill.textContent = `${TF_META[nextTf].label} · LOG`;
+          const qavg = card.querySelector(".lg-qavg");
+          if (qavg) qavg.classList.toggle("hidden", nextTf !== "1d");
+          const nextTvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym)}&interval=${TF_META[nextTf].tvInt}`;
+          card.querySelectorAll(".ticker-sym, .tv-link").forEach((a) => (a.href = nextTvUrl));
+          const starObj = state.stars.find((s) => s.t === row.t);
+          if (starObj) {
+            starObj.tf = nextTf;
+            syncStarsToCloud();
+          }
+          disposeChart(cardId);
+          mountCardChart(card);
+        });
+      });
+    }
+
+    return card;
+  }
+
+  // Apply filter (OK button) and render stock chart cards
+  function applyFiltersAndRender() {
+    state.applied = { ...state.draft };
+    state.matchedRows = getMatchingRows(state.applied);
+    state.renderedCount = 0;
+    syncFilterUI();
+
+    disposeAllCharts();
+
+    const host = document.getElementById("resultsHost");
+    const bar = document.getElementById("resultsBar");
+    const loadMoreWrap = document.getElementById("loadMoreWrap");
+
+    const f = state.applied;
+    const dirLabel = f.dir === "U" ? "▲ Cross Up" : f.dir === "D" ? "▼ Cross Down" : "All Crosses";
+    const winLabel = f.window === "last" ? "Last Close" : "This Week";
+
+    bar.classList.remove("hidden");
+    document.getElementById("resultsTitle").textContent =
+      `${TF_META[f.tf].longLabel} · ${GROUP_LABEL[f.group]} · ${dirLabel} · ${winLabel}`;
+    document.getElementById("resultsMeta").innerHTML =
+      `<strong>${state.matchedRows.length}</strong> stocks &middot; Sorted by <strong>Recent / Avg Volume &darr;</strong>`;
+
+    if (!state.matchedRows.length) {
+      host.innerHTML = `<div class="prompt-card"><h3>No matching stocks</h3><p>Try switching timeframe, cross type, or expanding the window to This Week.</p></div>`;
+      loadMoreWrap.classList.add("hidden");
+      return;
+    }
+
+    host.innerHTML = '<div class="cards-list" id="screenerCardsList"></div>';
+    appendMoreScreenerCards();
+  }
+
+  function appendMoreScreenerCards() {
+    const listEl = document.getElementById("screenerCardsList");
+    const loadMoreWrap = document.getElementById("loadMoreWrap");
+    const loadMoreBtn = document.getElementById("loadMoreBtn");
+    if (!listEl || !state.applied) return;
+
+    const obs = ensureObserver();
+    const nextEnd = Math.min(state.matchedRows.length, state.renderedCount + PAGE_SIZE);
+    const frag = document.createDocumentFragment();
+    for (let i = state.renderedCount; i < nextEnd; i++) {
+      const card = buildStockCard(state.matchedRows[i], state.applied.tf, state.applied.group, { prefix: "sc" });
+      frag.appendChild(card);
+      obs.observe(card);
+    }
+    listEl.appendChild(frag);
+    state.renderedCount = nextEnd;
+
+    const rem = state.matchedRows.length - state.renderedCount;
+    if (rem > 0) {
+      loadMoreWrap.classList.remove("hidden");
+      loadMoreBtn.textContent = `Show next ${Math.min(PAGE_SIZE, rem)} stocks (${rem} remaining)`;
+    } else {
+      loadMoreWrap.classList.add("hidden");
+    }
+  }
+
+  // Saved Stars View
+  function renderStarsView() {
+    disposeAllCharts();
+    const host = document.getElementById("starsHost");
+    updateStarBadges();
+
+    if (!state.stars.length) {
+      host.innerHTML = `<div class="prompt-card"><h3>No saved stocks yet</h3><p>Click the &#9734; star on any stock card in the Screener to save it here.</p></div>`;
+      return;
+    }
+
+    const sorted = state.stars.slice();
+    if (state.starSort === "rvol") {
+      sorted.sort((a, b) => (b.rvol ?? -1) - (a.rvol ?? -1) || (b.mc ?? 0) - (a.mc ?? 0));
+    } else {
+      sorted.sort((a, b) => String(b.starredAt || "").localeCompare(String(a.starredAt || "")));
+    }
+
+    const listEl = document.createElement("div");
+    listEl.className = "cards-list";
+    const obs = ensureObserver();
+    for (const s of sorted) {
+      const card = buildStockCard(s, s.tf || "1d", s.group || "both", { prefix: "st", allowTfToggle: true });
+      listEl.appendChild(card);
+      obs.observe(card);
+    }
+    host.innerHTML = "";
+    host.appendChild(listEl);
+  }
+
+  function setView(view) {
+    state.view = view;
+    const isStars = view === "stars";
+    document.getElementById("screenerView").classList.toggle("hidden", isStars);
+    document.getElementById("starsView").classList.toggle("hidden", !isStars);
+    document.getElementById("starsMenuBtn").classList.toggle("active", isStars);
+    document.getElementById("navScreener").classList.toggle("active", !isStars);
+
+    if (isStars) {
+      renderStarsView();
+    } else if (state.applied) {
+      applyFiltersAndRender();
+    } else {
+      disposeAllCharts();
+    }
+  }
+
+  function setStorageStatus(label) {
+    const el = document.getElementById("storagePill");
+    if (el) el.textContent = label;
   }
 
   function applyData(data, sourceTag = "") {
     state.data = data;
     const sc = data.scanned || {};
     document.getElementById("metaLine").textContent =
-      `${data.universeCount?.toLocaleString() ?? "?"} stocks (≥$${data.minMarketCapM ?? 500}M) · 4H:${sc["4h"] ?? 0} / 1D:${sc["1d"] ?? 0}`;
+      `${data.universeCount?.toLocaleString() ?? "?"} stocks · 4H:${sc["4h"] ?? 0} / 1D:${sc["1d"] ?? 0}`;
 
     const btnLast = document.getElementById("winLast");
     btnLast.textContent = data.marketClosedToday
-      ? `Today (${data.latestClosedDate.slice(5)})`
+      ? `Last Close (${data.latestClosedDate.slice(5)})`
       : `Last Close (${data.latestClosedDate.slice(5)})`;
 
     const sText = document.getElementById("sessionText");
     const sPill = document.getElementById("sessionPill");
     if (data.marketClosedToday) {
-      sText.innerHTML = `Closed US sessions: <strong>${data.weekStart} &rarr; ${data.latestClosedDate}</strong> (today&rsquo;s regular close included).`;
+      sText.innerHTML = `Closed US week: <strong>${data.weekStart} &rarr; ${data.latestClosedDate}</strong> (today&rsquo;s regular close included).`;
       sPill.textContent = "POST-CLOSE READY";
       sPill.className = "closed-pill ok";
     } else {
-      sText.innerHTML = `Closed US sessions: <strong>${data.weekStart} &rarr; ${data.latestClosedDate}</strong> &mdash; today (${esc(data.todayET || "live")}) is excluded until 16:00 ET market close.`;
+      sText.innerHTML = `Closed US week: <strong>${data.weekStart} &rarr; ${data.latestClosedDate}</strong> &mdash; live day (${esc(data.todayET || "today")}) excluded until 16:00 ET close.`;
       sPill.textContent = "LIVE DAY EXCLUDED";
       sPill.className = "closed-pill";
     }
 
     document.getElementById("footRight").textContent =
       `Updated ${data.generatedAt?.replace("T", " ").replace("Z", " UTC") ?? ""}${sourceTag ? " (" + sourceTag + ")" : ""} · Not investment advice.`;
-    populateSectors(data);
-    renderAll();
+
+    syncFilterUI();
+    if (state.view === "screener" && state.applied) {
+      applyFiltersAndRender();
+    }
   }
 
-  // Bind filter controls
-  const setDir = (d) => {
-    state.dir = d;
-    document.getElementById("dirAll").className = d === "all" ? "active" : "";
-    document.getElementById("dirUp").className = d === "U" ? "active-up" : "";
-    document.getElementById("dirDn").className = d === "D" ? "active-dn" : "";
-    renderAll();
-  };
-  document.getElementById("dirAll").addEventListener("click", () => setDir("all"));
-  document.getElementById("dirUp").addEventListener("click", () => setDir("U"));
-  document.getElementById("dirDn").addEventListener("click", () => setDir("D"));
-
-  const btnWeek = document.getElementById("winWeek");
-  const btnLast = document.getElementById("winLast");
-  btnWeek.addEventListener("click", () => {
-    state.window = "week";
-    btnWeek.classList.add("active");
-    btnLast.classList.remove("active");
-    renderAll();
+  // Bind filter & navigation controls
+  document.getElementById("tf4h").addEventListener("click", () => { state.draft.tf = "4h"; syncFilterUI(); });
+  document.getElementById("tf1d").addEventListener("click", () => { state.draft.tf = "1d"; syncFilterUI(); });
+  document.getElementById("grpBoth").addEventListener("click", () => { state.draft.group = "both"; syncFilterUI(); });
+  document.getElementById("grp65").addEventListener("click", () => { state.draft.group = "ema65"; syncFilterUI(); });
+  document.getElementById("dirAll").addEventListener("click", () => { state.draft.dir = "all"; syncFilterUI(); });
+  document.getElementById("dirUp").addEventListener("click", () => { state.draft.dir = "U"; syncFilterUI(); });
+  document.getElementById("dirDn").addEventListener("click", () => { state.draft.dir = "D"; syncFilterUI(); });
+  document.getElementById("winWeek").addEventListener("click", () => { state.draft.window = "week"; syncFilterUI(); });
+  document.getElementById("winLast").addEventListener("click", () => { state.draft.window = "last"; syncFilterUI(); });
+  document.getElementById("searchBox").addEventListener("input", (e) => { state.draft.q = e.target.value; syncFilterUI(); });
+  document.getElementById("searchBox").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") applyFiltersAndRender();
   });
-  btnLast.addEventListener("click", () => {
-    state.window = "last";
-    btnLast.classList.add("active");
-    btnWeek.classList.remove("active");
-    renderAll();
-  });
-  document.getElementById("searchBox").addEventListener("input", (e) => { state.q = e.target.value; renderAll(); });
-  document.getElementById("sectorSel").addEventListener("change", (e) => { state.sector = e.target.value; renderAll(); });
-  document.getElementById("mcapSel").addEventListener("change", (e) => { state.minMcap = Number(e.target.value); renderAll(); });
-  document.getElementById("stillValidChk").addEventListener("change", (e) => { state.stillValid = e.target.checked; renderAll(); });
+  document.getElementById("applyBtn").addEventListener("click", applyFiltersAndRender);
+  document.getElementById("loadMoreBtn").addEventListener("click", appendMoreScreenerCards);
 
-  // On-Demand Live Analysis (chunked serverless batch scan with live progress & ETA)
+  document.getElementById("starsMenuBtn").addEventListener("click", () => {
+    setView(state.view === "stars" ? "screener" : "stars");
+  });
+  document.getElementById("navScreener").addEventListener("click", (e) => {
+    e.preventDefault();
+    setView("screener");
+  });
+  document.getElementById("backFromStarsBtn").addEventListener("click", () => setView("screener"));
+  document.getElementById("starSortRvol").addEventListener("click", () => {
+    state.starSort = "rvol";
+    document.getElementById("starSortRvol").classList.add("active");
+    document.getElementById("starSortAdded").classList.remove("active");
+    renderStarsView();
+  });
+  document.getElementById("starSortAdded").addEventListener("click", () => {
+    state.starSort = "added";
+    document.getElementById("starSortAdded").classList.add("active");
+    document.getElementById("starSortRvol").classList.remove("active");
+    renderStarsView();
+  });
+  document.getElementById("clearStarsBtn").addEventListener("click", () => {
+    if (!state.stars.length) return;
+    if (!confirm(`Remove all ${state.stars.length} saved stocks?`)) return;
+    state.stars = [];
+    updateStarBadges();
+    syncStarsToCloud();
+    renderStarsView();
+  });
+
+  // On-Demand Refresh: prunes old weekly data (< current Monday), runs full scan, saves fresh snapshot to Vercel Blob
   async function runOnDemandAnalysis() {
     const runBtn = document.getElementById("runBtn");
     const overlay = document.getElementById("loadOverlay");
@@ -281,7 +1071,7 @@
     pEta.textContent = "Calculating...";
     pElapsed.textContent = "0s";
     pSpeed.textContent = "—";
-    liveCounts.textContent = "Resolving closed US market session & stock universe...";
+    liveCounts.textContent = "Resolving closed US session & pruning old weeks...";
 
     const tStart = Date.now();
     const tickTimer = setInterval(() => {
@@ -289,21 +1079,52 @@
     }, 500);
 
     try {
-      // 1. Resolve strictly closed US session from /api/session
+      // 1. Resolve strictly closed US session & current Monday (weekStart)
       modalSub.textContent = "Checking latest closed US market session (after 16:00 ET)...";
       const sessResp = await fetch("/api/session", { cache: "no-store", signal: ac.signal });
       if (!sessResp.ok) throw new Error(`Session check failed (${sessResp.status})`);
       const sess = await sessResp.json();
 
-      // 2. Load compact universe.json (>= $500M stocks)
-      modalSub.textContent = `Closed through ${sess.latestClosedDate} (week ${sess.weekStart}) · Loading stock list...`;
+      // 2. Delete all old weekly data (< current Monday) from Vercel Blob + local cache
+      modalSub.textContent = `Cleaning snapshots older than Monday ${sess.weekStart}...`;
+      chartDataCache.clear();
+      for (const k of LEGACY_CACHE_KEYS) {
+        try { localStorage.removeItem(k); } catch {}
+      }
+      try {
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+        if (cached && cached.weekStart && cached.weekStart < sess.weekStart) {
+          localStorage.removeItem(CACHE_KEY);
+        }
+      } catch {}
+
+      let prunedCount = 0;
+      try {
+        const pr = await fetch("/api/snapshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "prune", weekStart: sess.weekStart }),
+          signal: ac.signal,
+        });
+        if (pr.ok) {
+          const pj = await pr.json();
+          prunedCount = pj.deletedCount || 0;
+          if (pj.storage) setStorageStatus(prunedCount > 0 ? `Pruned ${prunedCount} old week(s)` : "Vercel Blob clean");
+        }
+      } catch {}
+
+      // 3. Load compact universe.json (>= $500M stocks)
+      modalSub.textContent = `Week ${sess.weekStart} → ${sess.latestClosedDate} · Loading stock universe...`;
       let universe = null;
       for (const u of [`${DATA_BRANCH}/universe.json`, "./universe.json"]) {
         try {
           const r = await fetch(u, { cache: "no-store", signal: ac.signal });
           if (r.ok) {
             const parsed = await r.json();
-            if (Array.isArray(parsed) && parsed.length > 500) { universe = parsed; break; }
+            if (Array.isArray(parsed) && parsed.length > 500) {
+              universe = parsed;
+              break;
+            }
           }
         } catch {}
       }
@@ -316,8 +1137,8 @@
       for (let i = 0; i < total; i += BATCH_SIZE) batches.push(universe.slice(i, i + BATCH_SIZE));
 
       modalSub.textContent =
-        `Scanning ${total.toLocaleString()} stocks ≥ $500M · Closed through ${sess.latestClosedDate}` +
-        (sess.marketClosedToday ? " (post-close)" : " (live day excluded)");
+        `Scanning ${total.toLocaleString()} stocks ≥ $500M · Week ${sess.weekStart} → ${sess.latestClosedDate}` +
+        (prunedCount > 0 ? ` · Deleted ${prunedCount} old week(s)` : "");
 
       const both = { "4h": [], "1d": [] };
       const ema65 = { "4h": [], "1d": [] };
@@ -358,7 +1179,7 @@
         pbarFill.style.width = `${pct}%`;
         pProg.textContent = `${doneStocks.toLocaleString()} / ${total.toLocaleString()} (${pct}%)`;
         pSpeed.textContent = `${Math.round(emaRate)} stocks/s`;
-        pEta.textContent = doneStocks >= total ? "Finalizing..." : `~${fmtDur(remSec)}`;
+        pEta.textContent = doneStocks >= total ? "Saving to storage..." : `~${fmtDur(remSec)}`;
         liveCounts.innerHTML =
           `65 &amp; 300 EMA: 4H <b>${both["4h"].length}</b> &middot; 1D <b>${both["1d"].length}</b><br>` +
           `65 EMA Only: &nbsp;&nbsp;4H <b>${ema65["4h"].length}</b> &middot; 1D <b>${ema65["1d"].length}</b>`;
@@ -386,14 +1207,20 @@
       if (ac.signal.aborted) return;
 
       const sortCompact = (rows) =>
-        rows.sort((a, b) => b[6] - a[6] || String(b[5]).localeCompare(String(a[5])) || b[2] - a[2]);
+        rows.sort(
+          (a, b) =>
+            (b[16] ?? -1) - (a[16] ?? -1) ||
+            b[6] - a[6] ||
+            String(b[5]).localeCompare(String(a[5])) ||
+            b[2] - a[2]
+        );
       for (const tf of ["4h", "1d"]) {
         sortCompact(both[tf]);
         sortCompact(ema65[tf]);
       }
 
       const payload = {
-        v: 6,
+        v: 7,
         generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
         latestClosedDate: sess.latestClosedDate,
         weekStart: sess.weekStart,
@@ -407,8 +1234,22 @@
         boxes: { both, ema65 },
       };
 
+      // 4. Save to Vercel Blob (and prune any stale weeks again) + localStorage
       try { localStorage.setItem(CACHE_KEY, JSON.stringify(payload)); } catch {}
-      applyData(payload, `live scan in ${fmtDur((Date.now() - tStart) / 1000)}`);
+      try {
+        const sr = await fetch("/api/snapshot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save", snapshot: payload }),
+          signal: ac.signal,
+        });
+        if (sr.ok) {
+          const sj = await sr.json();
+          if (sj.storage) setStorageStatus(`Vercel Blob · week ${sess.weekStart}`);
+        }
+      } catch {}
+
+      applyData(payload, `live refresh in ${fmtDur((Date.now() - tStart) / 1000)}`);
       overlay.classList.remove("open");
     } catch (err) {
       if (err.name === "AbortError") {
@@ -430,36 +1271,72 @@
     document.getElementById("loadOverlay").classList.remove("open");
   });
 
+  // Boot: load stars + newest valid snapshot (Vercel Blob > localStorage > GitHub data branch > bundled)
   async function init() {
+    // 1. Load local stars immediately, then reconcile with Vercel Blob
+    state.stars = loadLocalStars();
+    updateStarBadges();
+    fetch("/api/stars", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return;
+        if (j.storage) {
+          state.storageOnline = true;
+          setStorageStatus("Vercel Blob synced");
+          if (Array.isArray(j.stars)) {
+            if (j.stars.length > 0 || state.stars.length === 0) {
+              state.stars = j.stars;
+              saveLocalStars();
+              updateStarBadges();
+              if (state.view === "stars") renderStarsView();
+            } else if (state.stars.length > 0) {
+              // Seed cloud from local stars if cloud was empty
+              syncStarsToCloud();
+            }
+          }
+        } else {
+          setStorageStatus("Local browser storage");
+        }
+      })
+      .catch(() => setStorageStatus("Local browser storage"));
+
+    // 2. Load newest screener snapshot (prefer newer latestClosedDate, then v7 with RVOL, then generatedAt)
     let best = null;
+    const score = (d) =>
+      `${d.latestClosedDate || "0000-00-00"}|${d.v >= 7 ? "1" : "0"}|${d.generatedAt || ""}`;
     const consider = (d, tag) => {
-      if (!d || d.v !== 6) return;
-      if (!best || (d.generatedAt || "") > (best.data.generatedAt || "")) {
+      if (!d || (d.v !== 6 && d.v !== 7) || !d.boxes) return;
+      if (!best || score(d) > score(best.data)) {
         best = { data: d, tag };
         applyData(d, tag);
       }
     };
 
-    // 1. Check browser cache from a previous live on-demand scan
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-      consider(cached, "cached live scan");
+      consider(cached, "cached");
     } catch {}
 
-    // 2. Load bundled screener_data.json
-    try {
-      const r = await fetch("./screener_data.json", { cache: "no-store" });
-      if (r.ok) consider(await r.json(), "");
-    } catch {}
-
-    // 3. Upgrade if GitHub Actions data branch has a newer post-close snapshot
-    try {
-      const r = await fetch(`${DATA_BRANCH}/screener_data.json`, { cache: "no-store" });
-      if (r.ok) consider(await r.json(), "auto-refresh");
-    } catch {}
+    await Promise.allSettled([
+      fetch("/api/snapshot", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.storage) {
+            state.storageOnline = true;
+            setStorageStatus(j.snapshot ? `Vercel Blob · week ${j.snapshot.weekStart}` : "Vercel Blob ready");
+          }
+          if (j?.snapshot) consider(j.snapshot, "Blob storage");
+        }),
+      fetch("./screener_data.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => consider(d, "")),
+      fetch(`${DATA_BRANCH}/screener_data.json`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => consider(d, "auto-refresh")),
+    ]);
 
     if (!state.data) {
-      document.getElementById("metaLine").textContent = "No snapshot yet — click Run Live Analysis";
+      document.getElementById("metaLine").textContent = "No snapshot yet — click Refresh Data";
     }
   }
 

@@ -3,23 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Heikin Ashi EMA 65/300 &amp; TMEO Stock Screener</title>
+<title>EMA Entry — HA EMA 65/300 &amp; TMEO+Q Screener</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@5.0.9/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root {
-  --bg: #fafaf9;
+  --bg: #f6f6f5;
   --surface: #ffffff;
-  --bg-subtle: rgba(24, 24, 27, 0.03);
+  --surface-2: #fafaf9;
+  --bg-subtle: rgba(24, 24, 27, 0.035);
   --line: #e4e4e7;
-  --line-soft: rgba(228, 228, 231, 0.65);
+  --line-soft: rgba(228, 228, 231, 0.7);
   --fg: #18181b;
   --muted: #71717a;
   --accent: #2563eb;
   --accent-fg: #ffffff;
   --accent-bg: rgba(37, 99, 235, 0.09);
-  --accent-bd: rgba(37, 99, 235, 0.25);
+  --accent-bd: rgba(37, 99, 235, 0.28);
   --pos: #059669;
   --pos-bg: rgba(5, 150, 105, 0.11);
   --pos-bd: rgba(5, 150, 105, 0.28);
@@ -27,55 +29,69 @@
   --neg-bg: rgba(220, 38, 38, 0.11);
   --neg-bd: rgba(220, 38, 38, 0.28);
   --warn: #d97706;
-  --warn-bg: rgba(217, 119, 6, 0.10);
+  --warn-bg: rgba(217, 119, 6, 0.11);
+  --star: #eab308;
+  --star-bg: rgba(234, 179, 8, 0.14);
+  --star-bd: rgba(234, 179, 8, 0.42);
+  --chart-bg: #ffffff;
   --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c0c0e;
-    --surface: #16161a;
-    --bg-subtle: rgba(255, 255, 255, 0.03);
-    --line: #2a2a30;
-    --line-soft: rgba(42, 42, 48, 0.65);
+    --bg: #0b0b0e;
+    --surface: #141418;
+    --surface-2: #19191f;
+    --bg-subtle: rgba(255, 255, 255, 0.035);
+    --line: #27272e;
+    --line-soft: rgba(39, 39, 46, 0.72);
     --fg: #ececf0;
-    --muted: #91919b;
+    --muted: #92929e;
     --accent: #3b82f6;
     --accent-fg: #ffffff;
-    --accent-bg: rgba(96, 165, 250, 0.14);
-    --accent-bd: rgba(96, 165, 250, 0.32);
+    --accent-bg: rgba(59, 130, 246, 0.16);
+    --accent-bd: rgba(59, 130, 246, 0.36);
     --pos: #34d399;
     --pos-bg: rgba(52, 211, 153, 0.12);
-    --pos-bd: rgba(52, 211, 153, 0.30);
+    --pos-bd: rgba(52, 211, 153, 0.32);
     --neg: #f87171;
     --neg-bg: rgba(248, 113, 113, 0.12);
-    --neg-bd: rgba(248, 113, 113, 0.30);
+    --neg-bd: rgba(248, 113, 113, 0.32);
     --warn: #fbbf24;
-    --warn-bg: rgba(251, 191, 36, 0.11);
+    --warn-bg: rgba(251, 191, 36, 0.12);
+    --star: #facc15;
+    --star-bg: rgba(250, 204, 21, 0.16);
+    --star-bd: rgba(250, 204, 21, 0.45);
+    --chart-bg: #111115;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0c0c0e;
-  --surface: #16161a;
-  --bg-subtle: rgba(255, 255, 255, 0.03);
-  --line: #2a2a30;
-  --line-soft: rgba(42, 42, 48, 0.65);
+  --bg: #0b0b0e;
+  --surface: #141418;
+  --surface-2: #19191f;
+  --bg-subtle: rgba(255, 255, 255, 0.035);
+  --line: #27272e;
+  --line-soft: rgba(39, 39, 46, 0.72);
   --fg: #ececf0;
-  --muted: #91919b;
+  --muted: #92929e;
   --accent: #3b82f6;
   --accent-fg: #ffffff;
-  --accent-bg: rgba(96, 165, 250, 0.14);
-  --accent-bd: rgba(96, 165, 250, 0.32);
+  --accent-bg: rgba(59, 130, 246, 0.16);
+  --accent-bd: rgba(59, 130, 246, 0.36);
   --pos: #34d399;
   --pos-bg: rgba(52, 211, 153, 0.12);
-  --pos-bd: rgba(52, 211, 153, 0.30);
+  --pos-bd: rgba(52, 211, 153, 0.32);
   --neg: #f87171;
   --neg-bg: rgba(248, 113, 113, 0.12);
-  --neg-bd: rgba(248, 113, 113, 0.30);
+  --neg-bd: rgba(248, 113, 113, 0.32);
   --warn: #fbbf24;
-  --warn-bg: rgba(251, 191, 36, 0.11);
+  --warn-bg: rgba(251, 191, 36, 0.12);
+  --star: #facc15;
+  --star-bg: rgba(250, 204, 21, 0.16);
+  --star-bd: rgba(250, 204, 21, 0.45);
+  --chart-bg: #111115;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -92,19 +108,21 @@ body {
 .muted { color: var(--muted); }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
+.hidden { display: none !important; }
 
+/* Topbar */
 .topbar {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
 }
 .topbar-in {
-  max-width: 1640px;
+  max-width: 1580px;
   margin: 0 auto;
   padding: 8px 20px;
-  min-height: 52px;
+  min-height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -115,14 +133,14 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 600;
+  font-weight: 650;
   font-size: 14px;
   letter-spacing: -0.01em;
 }
 .brand-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 3px 7px;
   border: 1px solid var(--line);
   background: var(--bg);
   border-radius: 5px;
@@ -133,7 +151,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 8px;
+  margin-left: 6px;
 }
 .nav-link {
   padding: 4px 10px;
@@ -143,6 +161,8 @@ body {
   color: var(--muted);
   text-decoration: none;
   border: 1px solid transparent;
+  cursor: pointer;
+  background: transparent;
 }
 .nav-link:hover { color: var(--fg); background: var(--bg-subtle); }
 .nav-link.active {
@@ -154,10 +174,38 @@ body {
 .top-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
   color: var(--muted);
   flex-wrap: wrap;
+}
+.star-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 6px 11px;
+  font: 600 12px var(--font-sans);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.star-nav-btn .star-glyph { color: var(--star); font-size: 14px; line-height: 1; }
+.star-nav-btn:hover { border-color: var(--star-bd); background: var(--star-bg); }
+.star-nav-btn.active {
+  border-color: var(--star-bd);
+  background: var(--star-bg);
+  color: var(--fg);
+}
+.star-count {
+  font: 600 11px/1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--fg);
 }
 .run-btn {
   display: inline-flex;
@@ -179,16 +227,16 @@ body {
   background: var(--bg);
   color: var(--fg);
   border-radius: 7px;
-  padding: 5px 10px;
+  padding: 6px 10px;
   font: 500 12px var(--font-sans);
   cursor: pointer;
 }
 .theme-btn:hover { border-color: var(--muted); }
 
 .wrap {
-  max-width: 1640px;
+  max-width: 1580px;
   margin: 0 auto;
-  padding: 14px 20px 40px;
+  padding: 14px 20px 56px;
 }
 
 .session-banner {
@@ -198,7 +246,7 @@ body {
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 13px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -206,6 +254,7 @@ body {
   color: var(--muted);
 }
 .session-banner strong { color: var(--fg); font-weight: 600; }
+.banner-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .closed-pill {
   font: 600 10.5px/1 var(--font-mono);
   padding: 3px 7px;
@@ -213,26 +262,50 @@ body {
   background: var(--warn-bg);
   color: var(--warn);
 }
-.closed-pill.ok {
-  background: var(--pos-bg);
-  color: var(--pos);
+.closed-pill.ok { background: var(--pos-bg); color: var(--pos); }
+.storage-pill {
+  font: 500 10.5px/1 var(--font-mono);
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
-  padding: 11px 14px;
+/* Filter Console ("Търсачката") */
+.filter-console {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
+  padding: 14px 16px;
   margin-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.filter-label {
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .seg {
   display: inline-flex;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--bg);
 }
@@ -240,214 +313,425 @@ body {
   border: 0;
   background: transparent;
   color: var(--muted);
-  padding: 6px 11px;
-  font: 500 12px var(--font-sans);
+  padding: 7px 13px;
+  font: 500 12.5px var(--font-sans);
   cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
 }
+.seg button:hover { color: var(--fg); }
 .seg button.active {
   background: var(--accent-bg);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 650;
 }
 .seg button.active-up {
   background: var(--pos-bg);
   color: var(--pos);
-  font-weight: 600;
+  font-weight: 650;
 }
 .seg button.active-dn {
   background: var(--neg-bg);
   color: var(--neg);
-  font-weight: 600;
+  font-weight: 650;
 }
-.ctrl-input, .ctrl-select {
+.ctrl-input {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--fg);
-  border-radius: 7px;
-  padding: 6px 10px;
-  font: 12px var(--font-sans);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font: 12.5px var(--font-sans);
   outline: none;
+  width: 155px;
 }
-.ctrl-input:focus, .ctrl-select:focus { border-color: var(--accent); }
-.ctrl-input { width: 170px; }
-.ctrl-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--fg);
-  cursor: pointer;
-  user-select: none;
-}
-.rule-pill {
+.ctrl-input:focus { border-color: var(--accent); }
+.filter-actions {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--line-soft);
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.rule-pill strong { color: var(--fg); font-weight: 600; }
-
-.section-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 22px 0 10px;
+  align-items: flex-end;
+  gap: 10px;
   flex-wrap: wrap;
 }
-.section-head:first-of-type { margin-top: 2px; }
-.section-title {
+.ok-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 108px;
+  height: 35px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 8px;
+  padding: 0 18px;
+  font: 650 13px var(--font-sans);
+  cursor: pointer;
+  transition: transform 0.1s, opacity 0.15s, box-shadow 0.15s;
+}
+.ok-btn:hover { opacity: 0.92; }
+.ok-btn:active { transform: translateY(1px); }
+.ok-btn.dirty {
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+.ok-count {
+  font: 600 11px/1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Results summary strip */
+.results-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+.results-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 650;
-  letter-spacing: -0.01em;
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
-.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.dot-both { background: var(--pos); }
-.dot-65 { background: var(--accent); }
-.section-sub { font-size: 12px; color: var(--muted); }
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+.results-meta {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-@media (max-width: 960px) {
-  .grid-2 { grid-template-columns: 1fr; }
-}
-
-.box {
-  background: var(--surface);
+.back-btn, .ghost-btn {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+.back-btn:hover, .ghost-btn:hover { border-color: var(--muted); }
+.ghost-btn.danger:hover { border-color: var(--neg); color: var(--neg); }
+
+/* Empty / prompt state */
+.prompt-card {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 46px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.prompt-card h3 {
+  margin: 0 0 6px;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 650;
+}
+.prompt-card p { margin: 0; font-size: 12.5px; }
+
+/* Stock Cards List */
+.cards-list {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  min-height: 220px;
+  gap: 16px;
 }
-.box-head {
-  padding: 10px 13px;
-  border-bottom: 1px solid var(--line);
+.stock-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 272px;
+}
+@media (max-width: 960px) {
+  .stock-card { grid-template-columns: 1fr; }
+}
+
+/* Left: Interactive Log Chart + TMEO+Q */
+.chart-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  background: var(--chart-bg);
+}
+@media (max-width: 960px) {
+  .chart-col { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+.chart-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: var(--bg-subtle);
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  font-size: 11px;
+  flex-wrap: wrap;
 }
-.box-title-wrap {
+.chart-legend {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  color: var(--muted);
 }
-.tf-badge {
-  font: 600 11px/1 var(--font-mono);
-  padding: 4px 7px;
-  border-radius: 5px;
+.lg-item { display: inline-flex; align-items: center; gap: 4px; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.lg-pill {
+  font: 600 10px/1 var(--font-mono);
+  padding: 2px 5px;
+  border-radius: 4px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--fg);
 }
-.count-badge {
-  font: 600 11px/1 var(--font-mono);
-  padding: 3px 7px;
-  border-radius: 99px;
-  background: var(--accent-bg);
-  color: var(--accent);
-  border: 1px solid var(--accent-bd);
+.chart-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-.box-sub { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.box-sort {
+.ct-btn {
   border: 1px solid var(--line);
   background: var(--surface);
-  color: var(--muted);
+  color: var(--fg);
   border-radius: 5px;
-  padding: 3px 6px;
-  font: 11px var(--font-sans);
+  padding: 2px 7px;
+  font: 600 11px/1.3 var(--font-mono);
   cursor: pointer;
 }
-
-.table-scroll {
-  overflow-y: auto;
-  max-height: 460px;
-  flex: 1;
+.ct-btn:hover { border-color: var(--accent); color: var(--accent); }
+.ct-btn.active {
+  background: var(--accent-bg);
+  border-color: var(--accent-bd);
+  color: var(--accent);
 }
-table {
+.chart-stage {
+  position: relative;
   width: 100%;
-  border-collapse: collapse;
+  height: 460px;
+}
+.chart-mount {
+  position: absolute;
+  inset: 0;
+}
+.chart-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 12px;
-}
-thead th {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  padding: 7px 9px;
-  text-align: left;
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--muted);
-  z-index: 2;
+  background: var(--chart-bg);
+  z-index: 4;
 }
-thead th.r, tbody td.r { text-align: right; }
-tbody tr { border-bottom: 1px solid var(--line-soft); }
-tbody tr:last-child { border-bottom: 0; }
-tbody tr:hover { background: var(--bg-subtle); }
-tbody td { padding: 7px 9px; vertical-align: middle; }
+.pane-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 132px;
+  z-index: 3;
+  pointer-events: none;
+  font: 600 10px/1 var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  opacity: 0.9;
+}
 
-.sym-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sym-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.sym-link { font: 600 12.5px var(--font-mono); color: var(--fg); text-decoration: none; }
-.sym-link:hover { color: var(--accent); text-decoration: underline; }
+/* Right: Info Panel */
+.info-col {
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+}
+.info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ticker-wrap { min-width: 0; }
+.ticker-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ticker-sym {
+  font: 700 18px/1.15 var(--font-mono);
+  color: var(--fg);
+  text-decoration: none;
+  letter-spacing: -0.02em;
+}
+.ticker-sym:hover { color: var(--accent); text-decoration: underline; }
+.company-name {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.3;
+  word-break: break-word;
+}
+.star-btn {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s, border-color 0.15s, background 0.15s, color 0.15s;
+}
+.star-btn:hover { border-color: var(--star-bd); color: var(--star); }
+.star-btn.starred {
+  border-color: var(--star-bd);
+  background: var(--star-bg);
+  color: var(--star);
+}
+.star-btn:active { transform: scale(0.93); }
+
+.badge-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
 .dir-tag {
-  font: 600 9.5px/1 var(--font-mono);
-  padding: 2px 5px;
+  font: 600 10px/1 var(--font-mono);
+  padding: 3px 6px;
   border-radius: 4px;
 }
 .dir-up { background: var(--pos-bg); color: var(--pos); border: 1px solid var(--pos-bd); }
 .dir-dn { background: var(--neg-bg); color: var(--neg); border: 1px solid var(--neg-bd); }
-.close-tag {
-  font: 600 9px/1 var(--font-mono);
-  padding: 2px 4px;
+.meta-tag {
+  font: 600 10px/1 var(--font-mono);
+  padding: 3px 6px;
   border-radius: 4px;
   background: var(--bg-subtle);
   color: var(--muted);
   border: 1px solid var(--line);
 }
-.sym-name {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 145px;
+
+.metric-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.tmeo-pill {
-  display: inline-block;
-  font: 600 11px/1.1 var(--font-mono);
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--line);
+.metric-box {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+}
+.metric-k {
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.metric-v {
+  margin-top: 3px;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--fg);
 }
-.tmeo-pill.near { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-.time-cell { font: 11px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.empty { padding: 36px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
+.metric-box.rvol-box {
+  background: var(--bg-subtle);
+  border-color: var(--line);
+}
+.rvol-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+}
+.rvol-num {
+  font: 700 20px/1.1 var(--font-mono);
+}
+.rvol-num.hot { color: var(--pos); }
+.rvol-num.warm { color: var(--warn); }
+.rvol-num.cool { color: var(--muted); }
+.rvol-sub {
+  margin-top: 4px;
+  font: 11px/1.3 var(--font-mono);
+  color: var(--muted);
+}
+.rvol-bar {
+  margin-top: 7px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+.rvol-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.rvol-fill.hot { background: var(--pos); }
+.rvol-fill.warm { background: var(--warn); }
+
+.info-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font: 11px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+.info-foot-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tv-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+.tv-link:hover { text-decoration: underline; }
+
+.load-more-wrap {
+  margin-top: 18px;
+  text-align: center;
+}
+.load-more-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 8px;
+  padding: 9px 22px;
+  font: 600 12.5px var(--font-sans);
+  cursor: pointer;
+}
+.load-more-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 .foot {
-  margin-top: 24px;
+  margin-top: 28px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
   font-size: 11.5px;
@@ -556,15 +840,20 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
   <div class="topbar-in">
     <div class="brand">
       <span class="brand-badge">HA EMA 65/300</span>
-      <span>Stock Cross Screener &middot; TMEO &plusmn;36</span>
+      <span>EMA Entry &middot; TMEO+Q</span>
       <nav class="nav-links" aria-label="Pages">
-        <a class="nav-link active" href="/">Screener</a>
+        <a class="nav-link active" id="navScreener" href="/">Screener</a>
         <a class="nav-link" href="/backtest">Backtest</a>
       </nav>
     </div>
     <div class="top-right">
       <span id="metaLine">Loading...</span>
-      <button id="runBtn" class="run-btn" type="button">&#x21bb; Run Live Analysis</button>
+      <button id="starsMenuBtn" class="star-nav-btn" type="button" title="Saved starred stocks">
+        <span class="star-glyph">&#9733;</span>
+        <span>Saved</span>
+        <span class="star-count" id="starCountBadge">0</span>
+      </button>
+      <button id="runBtn" class="run-btn" type="button">&#x21bb; Refresh Data</button>
       <button id="themeBtn" class="theme-btn" type="button">Theme</button>
     </div>
   </div>
@@ -572,73 +861,108 @@ tbody td { padding: 7px 9px; vertical-align: middle; }
 
 <main class="wrap">
   <div class="session-banner" id="sessionBanner">
-    <span id="sessionText">Closed bars only &mdash; waiting for data...</span>
-    <span class="closed-pill" id="sessionPill">CLOSED BARS ONLY</span>
+    <span id="sessionText">Closed bars only &mdash; loading snapshot...</span>
+    <div class="banner-pills">
+      <span class="storage-pill" id="storagePill">Checking storage...</span>
+      <span class="closed-pill" id="sessionPill">CLOSED BARS ONLY</span>
+    </div>
   </div>
 
-  <section class="controls" aria-label="Screener filters">
-    <div class="seg" role="group" aria-label="Cross direction">
-      <button id="dirAll" class="active" type="button">All (Up &amp; Down)</button>
-      <button id="dirUp" type="button">&#9650; Cross Up</button>
-      <button id="dirDn" type="button">&#9660; Cross Down</button>
+  <!-- SCREENER VIEW -->
+  <div id="screenerView">
+    <section class="filter-console" aria-label="Screener filter system">
+      <div class="filter-group">
+        <span class="filter-label">1. Timeframe</span>
+        <div class="seg" role="group" aria-label="Timeframe">
+          <button id="tf4h" type="button">4H</button>
+          <button id="tf1d" class="active" type="button">Daily</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">2. Cross</span>
+        <div class="filter-row">
+          <div class="seg" role="group" aria-label="Cross type">
+            <button id="grpBoth" class="active" type="button">EMA 65 &amp; 300</button>
+            <button id="grp65" type="button">EMA 65 Only</button>
+          </div>
+          <div class="seg" role="group" aria-label="Cross direction">
+            <button id="dirAll" class="active" type="button">All</button>
+            <button id="dirUp" type="button">&#9650; Up</button>
+            <button id="dirDn" type="button">&#9660; Down</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">3. Signal</span>
+        <div class="seg" role="group" aria-label="Signal window">
+          <button id="winWeek" class="active" type="button">This Week</button>
+          <button id="winLast" type="button">Last Close</button>
+        </div>
+      </div>
+
+      <div class="filter-actions">
+        <div class="filter-group">
+          <span class="filter-label">Ticker (optional)</span>
+          <input id="searchBox" class="ctrl-input" type="search" placeholder="Filter ticker...">
+        </div>
+        <button id="applyBtn" class="ok-btn" type="button">
+          <span>OK</span>
+          <span class="ok-count" id="okCount">0</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="resultsBar" class="results-bar hidden">
+      <h2 class="results-title" id="resultsTitle"></h2>
+      <div class="results-meta" id="resultsMeta"></div>
     </div>
 
-    <div class="seg" role="group" aria-label="Time window">
-      <button id="winWeek" class="active" type="button">This Week</button>
-      <button id="winLast" type="button">Last Close Only</button>
+    <div id="resultsHost">
+      <div class="prompt-card">
+        <h3>Choose Timeframe, Cross &amp; Signal, then click OK</h3>
+        <p>Matching stocks will load below with Log Heikin Ashi charts (2M default), EMA 65 &amp; EMA 300, TMEO+Q oscillator, sorted by highest Recent / Avg Volume.</p>
+      </div>
     </div>
 
-    <input id="searchBox" class="ctrl-input" type="search" placeholder="Filter ticker or company...">
-    <select id="sectorSel" class="ctrl-select">
-      <option value="">All Sectors</option>
-    </select>
-    <select id="mcapSel" class="ctrl-select">
-      <option value="500">MCap &ge; $500M</option>
-      <option value="2000">MCap &ge; $2B</option>
-      <option value="10000">MCap &ge; $10B</option>
-      <option value="50000">MCap &ge; $50B</option>
-    </select>
-    <label class="ctrl-check">
-      <input id="stillValidChk" type="checkbox">
-      <span>Still holding cross</span>
-    </label>
-    <div class="rule-pill" id="ruleSummary">
-      <span>Heikin Ashi &middot; TMEO gray zone</span>
+    <div id="loadMoreWrap" class="load-more-wrap hidden">
+      <button id="loadMoreBtn" class="load-more-btn" type="button">Show more stocks</button>
     </div>
-  </section>
-
-  <div class="section-head">
-    <h2 class="section-title"><span class="dot dot-both"></span> Crossed EMA 65 &amp; EMA 300 (Up / Down)</h2>
-    <span class="section-sub">UP: EMA 65 &lt; EMA 300 &amp; climbs through both (TMEO &le; 36) &middot; DOWN: EMA 65 &gt; EMA 300 &amp; drops through both (TMEO &ge; -36) &middot; Buffer: max(0.75&times;ATR14, 0.75%/1%)</span>
   </div>
-  <section class="grid-2">
-    <div class="box" data-group="both" data-tf="4h"></div>
-    <div class="box" data-group="both" data-tf="1d"></div>
-  </section>
 
-  <div class="section-head">
-    <h2 class="section-title"><span class="dot dot-65"></span> Crossed EMA 65 Only (Up / Down)</h2>
-    <span class="section-sub">Heikin Ashi close cleared EMA 65 only by buffer (max 0.75&times;ATR14 or 0.75%/1.0%, without Both) &middot; TMEO &le; 36 (Up) / &ge; -36 (Down)</span>
+  <!-- SAVED STARS VIEW -->
+  <div id="starsView" class="hidden">
+    <div class="results-bar">
+      <h2 class="results-title">
+        <button id="backFromStarsBtn" class="back-btn" type="button">&larr; Back to Screener</button>
+        <span><span style="color:var(--star)">&#9733;</span> Saved Stocks (<span id="starsHeadingCount">0</span>)</span>
+      </h2>
+      <div class="results-meta">
+        <div class="seg" role="group" aria-label="Sort saved">
+          <button id="starSortRvol" class="active" type="button">Recent/Avg Vol &darr;</button>
+          <button id="starSortAdded" type="button">Recently Saved</button>
+        </div>
+        <button id="clearStarsBtn" class="ghost-btn danger" type="button">Clear All</button>
+      </div>
+    </div>
+    <div id="starsHost"></div>
   </div>
-  <section class="grid-2">
-    <div class="box" data-group="ema65" data-tf="4h"></div>
-    <div class="box" data-group="ema65" data-tf="1d"></div>
-  </section>
 
   <footer class="foot">
-    <span>Click any ticker to open TradingView on that timeframe (switch chart to Heikin Ashi + ETH for 4H parity). Today&rsquo;s live session is excluded until 16:00 ET close.</span>
+    <span>Log Heikin Ashi charts &middot; Drag inside chart to pan history, drag axes or use &minus; / + / 2M to zoom &middot; Refresh auto-deletes data older than the current Monday.</span>
     <span id="footRight">Not investment advice.</span>
   </footer>
 </main>
 
-<!-- On-Demand Live Analysis Loading Screen -->
+<!-- On-Demand Live Refresh Modal -->
 <div class="overlay" id="loadOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal">
     <div class="modal-head">
-      <h3 class="modal-title" id="modalTitle">Running On-Demand Analysis</h3>
+      <h3 class="modal-title" id="modalTitle">Refreshing Stock Data</h3>
       <div class="spinner" id="modalSpinner"></div>
     </div>
-    <div class="modal-sub" id="modalSub">Checking latest closed US market session...</div>
+    <div class="modal-sub" id="modalSub">Checking latest closed US session &amp; cleaning old weekly data...</div>
     <div class="pbar-track"><div class="pbar-fill" id="pbarFill"></div></div>
     <div class="pstats">
       <div class="pstat">

@@ -59,8 +59,14 @@ async function fetchUniverse(fallbackPath) {
 }
 
 function sortRows(rows) {
-  // Sort: latest closed session first (idx 6), most recent timestamp (idx 5), largest market cap (idx 2)
-  rows.sort((a, b) => b[6] - a[6] || String(b[5]).localeCompare(String(a[5])) || b[2] - a[2]);
+  // Sort: highest recent/avg volume ratio (idx 16), latest closed session (idx 6), most recent timestamp (idx 5), market cap (idx 2)
+  rows.sort(
+    (a, b) =>
+      (b[16] ?? -1) - (a[16] ?? -1) ||
+      b[6] - a[6] ||
+      String(b[5]).localeCompare(String(a[5])) ||
+      b[2] - a[2]
+  );
 }
 
 async function main() {
@@ -116,7 +122,7 @@ async function main() {
   }
 
   const payload = {
-    v: 6,
+    v: 7,
     generatedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
     latestClosedDate: sess.latestClosedDate,
     weekStart: sess.weekStart,
