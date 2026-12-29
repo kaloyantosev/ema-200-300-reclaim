@@ -545,11 +545,43 @@ body {
   font: 600 10px/1 var(--font-mono);
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px solid var(--line);
-  opacity: 0.9;
+  background: rgba(0, 0, 0, 0.78);
+  color: #a1a1aa;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
+.atr-hud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 82px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font: 500 10.5px/1.35 var(--font-mono);
+  color: #d4d4d8;
+}
+.atr-hud .st-pill {
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+}
+.st-pending { background: rgba(34, 211, 238, 0.18); color: #22d3ee; border: 1px solid rgba(34, 211, 238, 0.4); }
+.st-filled { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
+.st-missed { background: rgba(251, 191, 36, 0.18); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.4); }
+.st-stopped { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.42); }
+.hud-lim { color: #22d3ee; font-weight: 600; }
+.hud-sl { color: #f87171; font-weight: 600; }
+.hud-tgt { color: #4ade80; font-weight: 600; }
+.hud-atr { color: #facc15; }
 
 /* Right: Info Panel */
 .info-col {
@@ -922,7 +954,7 @@ body {
     <div id="resultsHost">
       <div class="prompt-card">
         <h3>Choose Timeframe, Cross &amp; Signal, then click OK</h3>
-        <p>Matching stocks will load below with Log Heikin Ashi charts (4M default), EMA 65 &amp; EMA 300, TMEO+Q oscillator, sorted by highest Recent / Avg Volume.</p>
+        <p>Matching stocks load below with Log Heikin Ashi charts (4M default), EMA 65/300, TMEO+Q oscillator, and ATR-Guarded 45% Retest Limit / SL / T1 / T2 levels sorted by highest Recent / Avg Volume.</p>
       </div>
     </div>
 

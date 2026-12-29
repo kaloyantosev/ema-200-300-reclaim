@@ -10,6 +10,10 @@ export async function GET(request) {
     const tf = String(url.searchParams.get("tf") || "1d").trim().toLowerCase();
     let latestClosedDate = String(url.searchParams.get("latestClosedDate") || "").trim();
     let weekStart = String(url.searchParams.get("weekStart") || "").trim();
+    const rawGroup = String(url.searchParams.get("group") || "").trim().toLowerCase();
+    const rawDir = String(url.searchParams.get("dir") || "").trim().toUpperCase();
+    const prefKind = rawGroup === "both" || rawGroup === "ema65" ? rawGroup : null;
+    const prefDir = rawDir === "U" || rawDir === "D" ? rawDir : null;
 
     if (!TICKER_RE.test(symbol) || (tf !== "1d" && tf !== "4h")) {
       return Response.json({ error: "Invalid symbol or timeframe" }, { status: 400 });
@@ -27,7 +31,7 @@ export async function GET(request) {
       if (!weekStart) weekStart = sess.weekStart;
     }
 
-    const chart = await buildChartData(symbol, tf, latestClosedDate, weekStart || null);
+    const chart = await buildChartData(symbol, tf, latestClosedDate, weekStart || null, prefKind, prefDir);
     if (!chart) {
       return Response.json({ error: "Insufficient chart data" }, { status: 404 });
     }

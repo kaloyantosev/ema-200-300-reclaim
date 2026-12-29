@@ -302,10 +302,10 @@
     }
   }
 
-  function fetchChartData(symbol, tf) {
+  function fetchChartData(symbol, tf, group = "", dir = "") {
     const latestClosedDate = state.data?.latestClosedDate || "";
     const weekStart = state.data?.weekStart || "";
-    const cacheKey = `${symbol}:${tf}:${latestClosedDate}`;
+    const cacheKey = `${symbol}:${tf}:${group}:${dir}:${latestClosedDate}`;
     if (chartDataCache.has(cacheKey)) return Promise.resolve(chartDataCache.get(cacheKey));
     if (chartInFlight.has(cacheKey)) return chartInFlight.get(cacheKey);
 
@@ -313,6 +313,8 @@
       const qs = new URLSearchParams({ symbol, tf });
       if (latestClosedDate) qs.set("latestClosedDate", latestClosedDate);
       if (weekStart) qs.set("weekStart", weekStart);
+      if (group) qs.set("group", group);
+      if (dir && dir !== "all") qs.set("dir", dir);
       const r = await fetch(`/api/chart?${qs.toString()}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
@@ -518,6 +520,84 @@
     );
     s300.setData(e300Data);
 
+    // Draw horizontal ATR-Guarded Equilibrium Retest levels (LIMIT, SL, T1, T2) + ATR calculation HUD
+    const hudEl = cardEl.querySelector(".atr-hud");
+    const setup = data.setup;
+    if (setup && setup.limitEntry != null && setup.sl != null) {
+      candlesSeries.createPriceLine({
+        price: setup.limitEntry,
+        color: "#22d3ee",
+        lineWidth: 2,
+        lineStyle: LWC.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: setup.atrClamped ? "LIMIT (1.5×ATR)" : `LIMIT (-${setup.pullbackPct}%)`,
+      });
+      candlesSeries.createPriceLine({
+        price: setup.sl,
+        color: "#ef4444",
+        lineWidth: 2,
+        lineStyle: LWC.LineStyle.Solid,
+        axisLabelVisible: true,
+        title: `SL (${setup.riskAtr ?? "—"}×ATR)`,
+      });
+      if (setup.t1 > 0) {
+        candlesSeries.createPriceLine({
+          price: setup.t1,
+          color: "rgba(74, 222, 128, 0.85)",
+          lineWidth: 1,
+          lineStyle: LWC.LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: "T1 1:1",
+        });
+      }
+      if (setup.t2 > 0) {
+        candlesSeries.createPriceLine({
+          price: setup.t2,
+          color: "rgba(74, 222, 128, 0.45)",
+          lineWidth: 1,
+          lineStyle: LWC.LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: "T2 2:1",
+        });
+      }
+
+      if (hudEl) {
+        const stCls =
+          setup.status === "FILLED"
+            ? "st-filled"
+            : setup.status === "STOPPED"
+            ? "st-stopped"
+            : setup.status === "MISSED" || setup.status === "EXPIRED"
+            ? "st-missed"
+            : "st-pending";
+        const stTxt =
+          setup.status === "PENDING"
+            ? `LIMIT PENDING (${setup.barsElapsed}/${setup.maxBars}b)`
+            : setup.status === "FILLED"
+            ? "FILLED"
+            : setup.status === "MISSED"
+            ? "CANCELLED +1.5R"
+            : setup.status === "EXPIRED"
+            ? "EXPIRED 20b"
+            : "SL HIT";
+        hudEl.innerHTML =
+          `<span class="st-pill ${stCls}">${stTxt}</span>` +
+          `<span class="hud-atr">ATR14 ${fmtPrice(setup.atr)} (1.5&times;=${fmtPrice(setup.minSlAtr)})</span>` +
+          `<span class="hud-lim">Limit ${fmtPrice(setup.limitEntry)}</span>` +
+          `<span class="hud-sl">SL ${fmtPrice(setup.sl)} (${setup.riskPct != null ? setup.riskPct.toFixed(1) + "%" : "—"} &middot; ${setup.riskAtr ?? "—"}&times;ATR)</span>` +
+          `<span class="hud-tgt">T1 ${fmtPrice(setup.t1)} &middot; T2 ${fmtPrice(setup.t2)}</span>`;
+        hudEl.classList.remove("hidden");
+      }
+
+      // Hydrate right-panel Retest Limit / SL & ATR rows
+      const limEl = cardEl.querySelector(".info-limit-sl");
+      if (limEl) limEl.textContent = `${fmtPrice(setup.limitEntry)} / ${fmtPrice(setup.sl)}`;
+      const atrEl = cardEl.querySelector(".info-atr-val");
+      if (atrEl) atrEl.textContent = `${fmtPrice(setup.atr)} (SL ${setup.riskAtr ?? "—"}×ATR)`;
+    } else if (hudEl) {
+      hudEl.classList.add("hidden");
+    }
+
     // 2. TMEO+Q Oscillator Pane (pane 1, fixed [-100, 100])
     const oscAutoscale = () => ({ priceRange: { minValue: -100, maxValue: 100 } });
 
@@ -639,13 +719,15 @@
     if (activeCharts.has(cardId)) return;
     const symbol = cardEl.dataset.symbol;
     const tf = cardEl.dataset.tf;
+    const group = cardEl.dataset.group || "";
+    const dir = cardEl.dataset.dir || "";
     const statusEl = cardEl.querySelector(".chart-status");
     if (statusEl) {
       statusEl.classList.remove("hidden");
       statusEl.innerHTML = `<span class="spinner"></span><span>Loading ${esc(symbol)} (${TF_META[tf].label})...</span>`;
     }
     try {
-      const data = await fetchChartData(symbol, tf);
+      const data = await fetchChartData(symbol, tf, group, dir);
       if (!document.body.contains(cardEl)) return;
       if (cardEl.dataset.tf !== tf) return; // user switched TF on card while loading
       renderChartIntoCard(cardEl, data, tf);
@@ -692,6 +774,8 @@
     card.dataset.cardId = cardId;
     card.dataset.symbol = row.t;
     card.dataset.tf = tf;
+    card.dataset.group = group || "";
+    card.dataset.dir = row.dir || "";
 
     const starred = isStarred(row.t);
     const tvSym = row.t.replace("-", ".");
@@ -730,6 +814,7 @@
         </div>
         <div class="chart-stage">
           <div class="chart-mount"></div>
+          <div class="atr-hud hidden"></div>
           <div class="pane-badge">TMEO+Q (20, 5)</div>
           <div class="chart-status"><span class="spinner"></span><span>Queued ${esc(row.t)}...</span></div>
         </div>
@@ -780,14 +865,14 @@
             <span>Close</span>
             <span class="num">${fmtPrice(row.p)} <span class="${chgCls}">${fmtChg(row.chg)}</span></span>
           </div>
-          ${
-            row.limitEntry != null
-              ? `<div class="info-foot-row">
+          <div class="info-foot-row">
             <span>Retest Limit / SL</span>
-            <span class="num">${fmtPrice(row.limitEntry)} / ${fmtPrice(row.sl)}</span>
-          </div>`
-              : ""
-          }
+            <span class="num info-limit-sl">${row.limitEntry != null ? `${fmtPrice(row.limitEntry)} / ${fmtPrice(row.sl)}` : "Loading..."}</span>
+          </div>
+          <div class="info-foot-row">
+            <span>ATR(14)</span>
+            <span class="num info-atr-val">—</span>
+          </div>
           <div class="info-foot-row">
             <span>TMEO @ Cross</span>
             <span class="num">${row.tmeo != null ? row.tmeo.toFixed(1) : "—"}</span>
