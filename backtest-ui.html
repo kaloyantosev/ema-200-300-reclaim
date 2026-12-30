@@ -343,7 +343,7 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
 <main class="wrap">
   <section class="intro">
     <div><div class="intro-k">Stocks Analyzed</div><div class="intro-v" id="iStocks">—</div><div class="intro-s" id="iTiers">Small / Mid / Large Cap</div></div>
-    <div><div class="intro-k">Entry &amp; Stop Loss</div><div class="intro-v">ATR-Guarded 45% Retest</div><div class="intro-s">Limit at min(45% R, R&minus;1.5&times;ATR14) toward HA-body SL (20b / +1.5R cancel)</div></div>
+    <div><div class="intro-k">Entry &amp; RVOL Filter</div><div class="intro-v">45% ATR Retest &middot; Tier RVOL</div><div class="intro-s">Limit &ge;1.5&times;ATR above HA-body SL &middot; RVOL &ge; 0.75x Small / 0.85x Mid / 1.00x Large</div></div>
     <div><div class="intro-k">Breakeven Edge Color</div><div class="intro-v"><span class="pos">Green &gt; BE%</span> · <span class="neg">Red &le; BE%</span></div><div class="intro-s">Breakeven odds = SL / (SL + Target) = 1 / (R + 1)</div></div>
     <div><div class="intro-k">History &amp; Execution</div><div class="intro-v" id="iHist">~2Y 4H · 5Y Daily</div><div class="intro-s">Conservative SL-first on same bar</div></div>
   </section>
@@ -351,7 +351,7 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
   <div id="sections"></div>
 
   <footer class="foot">
-    Methodology: After a valid HA EMA 65/300 &amp; TMEO (&plusmn;36) signal closes (initial risk R &gt; 1.5&times;ATR14), a limit order is placed pulling back min(45% of R, R &minus; 1.5&times;ATR14) toward the local Heikin Ashi body stop loss (no wicks), preserving at least 1.5&times;ATR14 noise cushion above SL. Order stays active for up to 20 bars and cancels if price runs +1.5R without filling. Conservative execution: any gap past SL or fill-bar SL touch counts as an immediate full loss; targets T1&ndash;T12 are checked strictly after the fill bar with SL-first tie-break. Breakeven % = 1 / (R + 1): green cells beat breakeven (positive expectancy), red cells are at or below breakeven. Not investment advice.
+    Methodology: After a valid HA EMA 65/300 &amp; TMEO (&plusmn;36) signal closes with initial risk R &gt; 1.5&times;ATR14 and Daily RVOL (20D) passing its cap-tier floor (Small &ge; 0.75x, Mid &ge; 0.85x, Large &ge; 1.00x), a limit order is placed pulling back min(45% of R, R &minus; 1.5&times;ATR14) toward the local Heikin Ashi body stop loss (no wicks). Order stays active for up to 20 bars and cancels if price runs +1.5R without filling. Conservative execution: any gap past SL or fill-bar SL touch counts as an immediate full loss; targets T1&ndash;T12 are checked strictly after the fill bar with SL-first tie-break. Breakeven % = 1 / (R + 1): green cells beat breakeven (positive expectancy), red cells are at or below breakeven. Not investment advice.
   </footer>
 </main>
 

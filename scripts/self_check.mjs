@@ -1,18 +1,36 @@
 // Self-check for EMA Entry volume stats, chart payload (HA + EMA 65/300 + TMEO+Q), and API handlers
 import assert from "node:assert/strict";
-import { buildChartData, computeVolumeStats } from "../lib/ema_tmeo.mjs";
+import {
+  buildChartData,
+  computeDailyRvolMap,
+  computeVolumeStats,
+  getCapTier,
+  getMinRvolForCap,
+  MIN_RVOL_BY_TIER,
+} from "../lib/ema_tmeo.mjs";
 import { GET as chartGET } from "../api/chart.mjs";
 import { GET as snapshotGET, POST as snapshotPOST } from "../api/snapshot.mjs";
 import { GET as starsGET, PUT as starsPUT } from "../api/stars.mjs";
 
-// 1. Unit check: computeVolumeStats
+// 1. Unit check: computeVolumeStats, cap tiers & daily RVOL map
 {
   assert.deepEqual(computeVolumeStats([]), { vol: null, avgVol: null, rvol: null });
-  const bars = Array.from({ length: 21 }, (_, i) => ({ v: i === 20 ? 3000 : 1000 }));
+  const bars = Array.from({ length: 21 }, (_, i) => ({
+    date: `2026-01-${String(i + 1).padStart(2, "0")}`,
+    v: i === 20 ? 3000 : 1000,
+  }));
   const s = computeVolumeStats(bars, 20);
   assert.equal(s.vol, 3000);
   assert.equal(s.avgVol, 1000);
   assert.equal(s.rvol, 3);
+  const rvMap = computeDailyRvolMap(bars, 20);
+  assert.equal(rvMap.get("2026-01-21"), 3);
+  assert.equal(getCapTier(800), "small");
+  assert.equal(getCapTier(5000), "mid");
+  assert.equal(getCapTier(25000), "large");
+  assert.equal(getMinRvolForCap(800), MIN_RVOL_BY_TIER.small);
+  assert.equal(getMinRvolForCap(5000), MIN_RVOL_BY_TIER.mid);
+  assert.equal(getMinRvolForCap(25000), MIN_RVOL_BY_TIER.large);
 }
 
 // 2. Live check: buildChartData on Daily & 4H

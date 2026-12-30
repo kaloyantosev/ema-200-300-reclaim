@@ -15,6 +15,33 @@
     both: "EMA 65 & 300",
     ema65: "EMA 65 Only",
   };
+  const DEFAULT_RVOL_MIN = { small: 0.75, mid: 0.85, large: 1.0 };
+  const TIER_LABEL = { small: "Small Cap", mid: "Mid Cap", large: "Large Cap" };
+
+  const getCapTier = (mc) => {
+    const m = Number(mc) || 0;
+    if (m >= 10000) return "large";
+    if (m >= 2000) return "mid";
+    return "small";
+  };
+
+  function getRvolMinByTier() {
+    return state.backtest?.rvolMinByTier || DEFAULT_RVOL_MIN;
+  }
+
+  function getMinRvol(mc) {
+    return getRvolMinByTier()[getCapTier(mc)] ?? 0.75;
+  }
+
+  /** Return all targets T1..T12 with proved backtested edge (hit% > breakeven 100/(R+1)) for this stock's tier/tf/group/dir. */
+  function getProvedTargets(tf, group, dir, mc) {
+    const fk = `${tf}_${group}`;
+    const dirKey = dir === "D" ? "short" : "long";
+    const tier = getCapTier(mc);
+    const targets = state.backtest?.filters?.[fk]?.[dirKey]?.[tier]?.targets;
+    if (!Array.isArray(targets)) return [];
+    return targets.filter((t) => t && t.pct > 100 / (t.r + 1));
+  }
 
   // Compact positional row unpacker (supports both v6 14-col and v7 17-col with vol/avgVol/rvol):
   // [0:t, 1:n, 2:mc, 3:sec, 4:dir, 5:at, 6:lastClose, 7:tmeo, 8:tmeoNow, 9:p, 10:chg, 11:e65, 12:e300, 13:stillValid, 14:vol, 15:avgVol, 16:rvol]
@@ -42,6 +69,7 @@
 
   const state = {
     data: null,
+    backtest: null,
     storageOnline: false,
     view: "screener", // "screener" | "stars"
     // Pending filter selections (applied on OK click)
@@ -54,6 +82,7 @@
     },
     applied: null,    // copy of draft once user clicks OK
     matchedRows: [],
+    excludedLowVol: 0,
     renderedCount: 0,
     stars: [],
     starSort: "rvol", // "rvol" | "added"
@@ -233,19 +262,32 @@
     if (state.view === "stars") renderStarsView();
   }
 
-  // Filtering & sorting by Recent Volume / Average Volume descending
-  function getMatchingRows(filter) {
-    if (!state.data?.boxes) return [];
+  // Filtering (enforces Down = Both EMAs strictly under both + per-tier RVOL floor) & sorting by RVOL desc
+  function getMatchingResult(filter) {
+    if (!state.data?.boxes) return { rows: [], excludedLowVol: 0 };
     const rawRows = state.data.boxes?.[filter.group]?.[filter.tf] || [];
     const q = (filter.q || "").trim().toLowerCase();
     const out = [];
+    let excludedLowVol = 0;
+
     for (const raw of rawRows) {
       const r = Array.isArray(raw) ? unpack(raw) : raw;
+      // Down filter: ONLY stocks under BOTH EMAs (never EMA 65 Only)
+      if (filter.group === "ema65" && r.dir === "D") continue;
+      if (r.dir === "D" && !r.stillValid) continue;
       if (filter.dir !== "all" && r.dir !== filter.dir) continue;
       if (filter.window === "last" && !r.lastClose) continue;
       if (q && !r.t.toLowerCase().includes(q) && !r.n.toLowerCase().includes(q)) continue;
+
+      // Per-market-cap-tier minimum Recent Vol / Avg Vol (20D)
+      const minRvol = getMinRvol(r.mc);
+      if (r.rvol == null || r.rvol < minRvol) {
+        excludedLowVol++;
+        continue;
+      }
       out.push(r);
     }
+
     // Primary sort: highest Recent Volume vs Average Volume (rvol) descending
     out.sort(
       (a, b) =>
@@ -254,7 +296,11 @@
         String(b.at).localeCompare(String(a.at)) ||
         (b.mc ?? 0) - (a.mc ?? 0)
     );
-    return out;
+    return { rows: out, excludedLowVol };
+  }
+
+  function getMatchingRows(filter) {
+    return getMatchingResult(filter).rows;
   }
 
   function filtersEqual(a, b) {
@@ -264,13 +310,22 @@
 
   function syncFilterUI() {
     const d = state.draft;
+    // Guard invariant: Down is strictly EMA 65 & 300 only
+    if (d.group === "ema65" && d.dir === "D") d.dir = "U";
+
     document.getElementById("tf4h").className = d.tf === "4h" ? "active" : "";
     document.getElementById("tf1d").className = d.tf === "1d" ? "active" : "";
     document.getElementById("grpBoth").className = d.group === "both" ? "active" : "";
-    document.getElementById("grp65").className = d.group === "ema65" ? "active" : "";
+    const grp65Btn = document.getElementById("grp65");
+    grp65Btn.className = d.group === "ema65" ? "active" : d.dir === "D" ? "dimmed" : "";
+    grp65Btn.title = d.dir === "D" ? "Clicking switches to ▲ Up (Down is EMA 65 & 300 only)" : "";
+
     document.getElementById("dirAll").className = d.dir === "all" ? "active" : "";
     document.getElementById("dirUp").className = d.dir === "U" ? "active-up" : "";
-    document.getElementById("dirDn").className = d.dir === "D" ? "active-dn" : "";
+    const dirDnBtn = document.getElementById("dirDn");
+    dirDnBtn.className = d.dir === "D" ? "active-dn" : d.group === "ema65" ? "dimmed" : "";
+    dirDnBtn.title = d.group === "ema65" ? "Clicking switches to EMA 65 & 300 (Down requires both EMAs)" : "";
+
     document.getElementById("winWeek").className = d.window === "week" ? "active" : "";
     document.getElementById("winLast").className = d.window === "last" ? "active" : "";
 
@@ -420,7 +475,7 @@
         borderVisible: false,
         timeVisible: !isDaily,
         secondsVisible: false,
-        rightOffset: 4,
+        rightOffset: 10,
       },
       localization: !isDaily
         ? {
@@ -520,10 +575,14 @@
     );
     s300.setData(e300Data);
 
-    // Draw horizontal ATR-Guarded Equilibrium Retest levels (LIMIT, SL, T1, T2) + ATR calculation HUD
+    // Draw horizontal ATR-Guarded Equilibrium Retest levels (LIMIT, SL, + ALL backtest-proved green targets) & Entry arrow
     const hudEl = cardEl.querySelector(".atr-hud");
     const setup = data.setup;
     if (setup && setup.limitEntry != null && setup.sl != null) {
+      const mcapM = Number(cardEl.dataset.mc) || 0;
+      const tier = getCapTier(mcapM);
+      const proved = getProvedTargets(tf, setup.kind || cardEl.dataset.group || "both", setup.dir, mcapM);
+
       candlesSeries.createPriceLine({
         price: setup.limitEntry,
         color: "#22d3ee",
@@ -540,25 +599,42 @@
         axisLabelVisible: true,
         title: `SL (${setup.riskAtr ?? "—"}×ATR)`,
       });
-      if (setup.t1 > 0) {
+
+      const plottedTargets = [];
+      for (const t of proved) {
+        const px = setup.dir === "U" ? setup.limitEntry + t.r * setup.risk : setup.limitEntry - t.r * setup.risk;
+        if (!Number.isFinite(px) || px <= 0) continue;
+        const alpha = t.r <= 2 ? 0.92 : t.r <= 5 ? 0.68 : 0.46;
         candlesSeries.createPriceLine({
-          price: setup.t1,
-          color: "rgba(74, 222, 128, 0.85)",
+          price: Math.round(px * 100) / 100,
+          color: `rgba(74, 222, 128, ${alpha})`,
           lineWidth: 1,
           lineStyle: LWC.LineStyle.Dotted,
           axisLabelVisible: true,
-          title: "T1 1:1",
+          title: `T${t.r} (${t.pct.toFixed(0)}%)`,
         });
+        plottedTargets.push({ r: t.r, px });
       }
-      if (setup.t2 > 0) {
-        candlesSeries.createPriceLine({
-          price: setup.t2,
-          color: "rgba(74, 222, 128, 0.45)",
-          lineWidth: 1,
-          lineStyle: LWC.LineStyle.Dotted,
-          axisLabelVisible: true,
-          title: "T2 2:1",
-        });
+
+      // Single crisp arrow on the exact entry candle (or signal candle while limit is still pending)
+      if (typeof LWC.createSeriesMarkers === "function") {
+        const isFilled = Boolean(setup.fillTime && rowByTime.has(setup.fillTime));
+        const markerTime = isFilled
+          ? setup.fillTime
+          : setup.signalTime && rowByTime.has(setup.signalTime)
+          ? setup.signalTime
+          : null;
+        if (markerTime != null) {
+          LWC.createSeriesMarkers(candlesSeries, [
+            {
+              time: markerTime,
+              position: setup.dir === "U" ? "belowBar" : "aboveBar",
+              shape: setup.dir === "U" ? "arrowUp" : "arrowDown",
+              color: isFilled ? (setup.dir === "U" ? "#22d3ee" : "#f87171") : "#facc15",
+              text: isFilled ? "ENTRY" : "SIGNAL",
+            },
+          ]);
+        }
       }
 
       if (hudEl) {
@@ -574,26 +650,25 @@
           setup.status === "PENDING"
             ? `LIMIT PENDING (${setup.barsElapsed}/${setup.maxBars}b)`
             : setup.status === "FILLED"
-            ? "FILLED"
+            ? "ENTRY FILLED"
             : setup.status === "MISSED"
             ? "CANCELLED +1.5R"
             : setup.status === "EXPIRED"
             ? "EXPIRED 20b"
             : "SL HIT";
+        const tgtSummary = plottedTargets.length
+          ? plottedTargets.length === 1
+            ? `${TIER_LABEL[tier]} Edge: T${plottedTargets[0].r} ${fmtPrice(plottedTargets[0].px)}`
+            : `${TIER_LABEL[tier]} Edge: T${plottedTargets[0].r}–T${plottedTargets[plottedTargets.length - 1].r} (${fmtPrice(plottedTargets[0].px)} → ${fmtPrice(plottedTargets[plottedTargets.length - 1].px)})`
+          : `${TIER_LABEL[tier]}: No proved T1+ edge`;
         hudEl.innerHTML =
           `<span class="st-pill ${stCls}">${stTxt}</span>` +
           `<span class="hud-atr">ATR14 ${fmtPrice(setup.atr)} (1.5&times;=${fmtPrice(setup.minSlAtr)})</span>` +
           `<span class="hud-lim">Limit ${fmtPrice(setup.limitEntry)}</span>` +
           `<span class="hud-sl">SL ${fmtPrice(setup.sl)} (${setup.riskPct != null ? setup.riskPct.toFixed(1) + "%" : "—"} &middot; ${setup.riskAtr ?? "—"}&times;ATR)</span>` +
-          `<span class="hud-tgt">T1 ${fmtPrice(setup.t1)} &middot; T2 ${fmtPrice(setup.t2)}</span>`;
+          `<span class="hud-tgt">${tgtSummary}</span>`;
         hudEl.classList.remove("hidden");
       }
-
-      // Hydrate right-panel Retest Limit / SL & ATR rows
-      const limEl = cardEl.querySelector(".info-limit-sl");
-      if (limEl) limEl.textContent = `${fmtPrice(setup.limitEntry)} / ${fmtPrice(setup.sl)}`;
-      const atrEl = cardEl.querySelector(".info-atr-val");
-      if (atrEl) atrEl.textContent = `${fmtPrice(setup.atr)} (SL ${setup.riskAtr ?? "—"}×ATR)`;
     } else if (hudEl) {
       hudEl.classList.add("hidden");
     }
@@ -669,7 +744,7 @@
     // Default visible window: 4 months back, showing complete price action
     const reset4M = () => {
       const from = Math.max(0, data.fourMonthIdx ?? Math.max(0, rows.length - (isDaily ? 86 : 340)));
-      const to = Math.max(from + 10, rows.length - 1 + 4);
+      const to = Math.max(from + 10, rows.length - 1 + 10);
       chart.timeScale().setVisibleLogicalRange({ from, to });
       chart.priceScale("right", 0).applyOptions({ autoScale: true });
     };
@@ -776,6 +851,7 @@
     card.dataset.tf = tf;
     card.dataset.group = group || "";
     card.dataset.dir = row.dir || "";
+    card.dataset.mc = String(row.mc ?? 0);
 
     const starred = isStarred(row.t);
     const tvSym = row.t.replace("-", ".");
@@ -785,10 +861,11 @@
         ? '<span class="dir-tag dir-dn">&#9660; CROSS DOWN</span>'
         : '<span class="dir-tag dir-up">&#9650; CROSS UP</span>';
     const closeLabel = state.data?.marketClosedToday ? "TODAY" : "LAST CLOSE";
+    const tier = getCapTier(row.mc);
+    const minRvol = getMinRvol(row.mc);
     const rvol = row.rvol;
-    const rvolCls = rvol == null ? "cool" : rvol >= 1.5 ? "hot" : rvol >= 1.0 ? "warm" : "cool";
+    const rvolCls = rvol == null ? "cool" : rvol >= 1.5 ? "hot" : rvol >= minRvol ? "warm" : "cool";
     const rvolBarW = rvol == null ? 0 : Math.min(100, Math.round((rvol / 3) * 100));
-    const chgCls = row.chg > 0 ? "pos" : row.chg < 0 ? "neg" : "muted";
     const showTfToggle = Boolean(opts.allowTfToggle);
 
     card.innerHTML = `
@@ -836,12 +913,13 @@
         <div class="badge-row">
           ${dirHtml}
           <span class="meta-tag">${esc(GROUP_LABEL[group] || "EMA 65 & 300")}</span>
+          <span class="meta-tag">${esc(TIER_LABEL[tier])}</span>
           ${row.lastClose ? `<span class="meta-tag">${closeLabel}</span>` : ""}
         </div>
 
         <div class="metric-stack">
           <div class="metric-box rvol-box">
-            <div class="metric-k">Recent Vol / Avg Vol (20D)</div>
+            <div class="metric-k">Recent Vol / Avg Vol (20D) &middot; Min &ge;${minRvol.toFixed(2)}x</div>
             <div class="rvol-top">
               <span class="rvol-num ${rvolCls}" data-hydrated="${rvol != null ? "1" : "0"}">${fmtRvol(rvol)}</span>
             </div>
@@ -857,33 +935,6 @@
           <div class="metric-box">
             <div class="metric-k">Market Cap</div>
             <div class="metric-v mono num">${fmtMcap(row.mc)}</div>
-          </div>
-        </div>
-
-        <div class="info-foot">
-          <div class="info-foot-row">
-            <span>Close</span>
-            <span class="num">${fmtPrice(row.p)} <span class="${chgCls}">${fmtChg(row.chg)}</span></span>
-          </div>
-          <div class="info-foot-row">
-            <span>Retest Limit / SL</span>
-            <span class="num info-limit-sl">${row.limitEntry != null ? `${fmtPrice(row.limitEntry)} / ${fmtPrice(row.sl)}` : "Loading..."}</span>
-          </div>
-          <div class="info-foot-row">
-            <span>ATR(14)</span>
-            <span class="num info-atr-val">—</span>
-          </div>
-          <div class="info-foot-row">
-            <span>TMEO @ Cross</span>
-            <span class="num">${row.tmeo != null ? row.tmeo.toFixed(1) : "—"}</span>
-          </div>
-          <div class="info-foot-row">
-            <span>Signal (ET)</span>
-            <span>${esc(row.at || "—")}</span>
-          </div>
-          <div class="info-foot-row">
-            <span>External</span>
-            <a class="tv-link" href="${tvUrl}" target="_blank" rel="noopener">TradingView &nearr;</a>
           </div>
         </div>
       </aside>
@@ -923,7 +974,9 @@
   // Apply filter (OK button) and render stock chart cards
   function applyFiltersAndRender() {
     state.applied = { ...state.draft };
-    state.matchedRows = getMatchingRows(state.applied);
+    const matched = getMatchingResult(state.applied);
+    state.matchedRows = matched.rows;
+    state.excludedLowVol = matched.excludedLowVol;
     state.renderedCount = 0;
     syncFilterUI();
 
@@ -934,17 +987,24 @@
     const loadMoreWrap = document.getElementById("loadMoreWrap");
 
     const f = state.applied;
-    const dirLabel = f.dir === "U" ? "▲ Cross Up" : f.dir === "D" ? "▼ Cross Down" : "All Crosses";
+    const dirLabel = f.dir === "U" ? "▲ Cross Up" : f.dir === "D" ? "▼ Cross Down" : f.group === "ema65" ? "▲ Cross Up" : "All Crosses";
     const winLabel = f.window === "last" ? "Last Close" : "This Week";
+    const rv = getRvolMinByTier();
 
     bar.classList.remove("hidden");
     document.getElementById("resultsTitle").textContent =
       `${TF_META[f.tf].longLabel} · ${GROUP_LABEL[f.group]} · ${dirLabel} · ${winLabel}`;
     document.getElementById("resultsMeta").innerHTML =
-      `<strong>${state.matchedRows.length}</strong> stocks &middot; Sorted by <strong>Recent / Avg Volume &darr;</strong>`;
+      `<strong>${state.matchedRows.length}</strong> stocks &middot; Vol &ge; ${rv.small}x/${rv.mid}x/${rv.large}x (S/M/L)` +
+      (state.excludedLowVol > 0 ? ` &middot; ${state.excludedLowVol} low-vol filtered` : "") +
+      ` &middot; Sorted by <strong>Recent / Avg Vol &darr;</strong>`;
 
     if (!state.matchedRows.length) {
-      host.innerHTML = `<div class="prompt-card"><h3>No matching stocks</h3><p>Try switching timeframe, cross type, or expanding the window to This Week.</p></div>`;
+      const lowNote =
+        state.excludedLowVol > 0
+          ? ` (${state.excludedLowVol} signal${state.excludedLowVol === 1 ? "" : "s"} excluded for low Recent/Avg Volume below tier floor: Small ≥${rv.small}x, Mid ≥${rv.mid}x, Large ≥${rv.large}x.)`
+          : "";
+      host.innerHTML = `<div class="prompt-card"><h3>No matching stocks</h3><p>Try switching timeframe, cross type, or expanding the window to This Week.${lowNote}</p></div>`;
       loadMoreWrap.classList.add("hidden");
       return;
     }
@@ -1063,14 +1123,22 @@
     }
   }
 
-  // Bind filter & navigation controls
+  // Bind filter & navigation controls (Down strictly locked to EMA 65 & 300)
   document.getElementById("tf4h").addEventListener("click", () => { state.draft.tf = "4h"; syncFilterUI(); });
   document.getElementById("tf1d").addEventListener("click", () => { state.draft.tf = "1d"; syncFilterUI(); });
   document.getElementById("grpBoth").addEventListener("click", () => { state.draft.group = "both"; syncFilterUI(); });
-  document.getElementById("grp65").addEventListener("click", () => { state.draft.group = "ema65"; syncFilterUI(); });
+  document.getElementById("grp65").addEventListener("click", () => {
+    state.draft.group = "ema65";
+    if (state.draft.dir === "D") state.draft.dir = "U";
+    syncFilterUI();
+  });
   document.getElementById("dirAll").addEventListener("click", () => { state.draft.dir = "all"; syncFilterUI(); });
   document.getElementById("dirUp").addEventListener("click", () => { state.draft.dir = "U"; syncFilterUI(); });
-  document.getElementById("dirDn").addEventListener("click", () => { state.draft.dir = "D"; syncFilterUI(); });
+  document.getElementById("dirDn").addEventListener("click", () => {
+    state.draft.dir = "D";
+    state.draft.group = "both";
+    syncFilterUI();
+  });
   document.getElementById("winWeek").addEventListener("click", () => { state.draft.window = "week"; syncFilterUI(); });
   document.getElementById("winLast").addEventListener("click", () => { state.draft.window = "last"; syncFilterUI(); });
   document.getElementById("searchBox").addEventListener("input", (e) => { state.draft.q = e.target.value; syncFilterUI(); });
@@ -1358,6 +1426,15 @@
         }
       })
       .catch(() => setStorageStatus("Local browser storage"));
+
+    // 1.5 Load backtest_data.json first so per-tier RVOL thresholds & proved green targets are ready immediately
+    try {
+      const btResp = await fetch("./backtest_data.json", { cache: "no-store" });
+      if (btResp.ok) {
+        const bt = await btResp.json();
+        if (bt?.filters) state.backtest = bt;
+      }
+    } catch {}
 
     // 2. Load newest screener snapshot (prefer newer latestClosedDate, then v7 with RVOL, then generatedAt)
     let best = null;

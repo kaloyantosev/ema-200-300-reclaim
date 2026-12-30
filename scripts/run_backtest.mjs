@@ -15,10 +15,12 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+  computeDailyRvolMap,
   computeRetestEntry,
   evaluateBars,
   fetchYahooChart,
   MIN_BARS,
+  MIN_RVOL_BY_TIER,
   parse4HBars,
   parseDailyBars,
   resolveClosedSession,
@@ -375,6 +377,8 @@ async function main() {
 
         const ev4h = evaluateBars(bars4h, "4h");
         const ev1d = evaluateBars(bars1d, "1d");
+        const rvolByDate = computeDailyRvolMap(bars1d, 20);
+        const minRvol = MIN_RVOL_BY_TIER[tier.key];
 
         // Guard race condition on quota increment
         if (analyzed[tier.key] >= tier.target) return;
@@ -385,6 +389,9 @@ async function main() {
           for (const sig of ev.signals) {
             // Entry is strictly after signal candle closes; require at least 1 subsequent bar
             if (sig.i + 1 >= bars.length) continue;
+            // Enforce per-market-cap-tier minimum Daily RVOL (20D) on signal session
+            const sigRvol = rvolByDate.get(sig.date);
+            if (sigRvol == null || sigRvol < minRvol) continue;
             const tr = simulateTrade(bars, sig);
             if (!tr) continue;
             const fk = `${tfPrefix}_${sig.kind}`;
@@ -444,9 +451,11 @@ async function main() {
     },
     skippedInsufficientHistory: skipped,
     historyWindow: { "4h": "~2 years (700d ETH)", "1d": "5 years" },
+    rvolMinByTier: MIN_RVOL_BY_TIER,
     rules: {
       candles: "Heikin Ashi",
       entry: `ATR-Guarded Equilibrium Retest: limit at min(${Math.round(RETEST_PULLBACK_FRAC * 100)}% of R, R - ${RETEST_MIN_SL_ATR}×ATR14) toward SL; valid ${RETEST_MAX_BARS} bars; cancelled at +${RETEST_CANCEL_R}R`,
+      rvol: `Per-cap Daily RVOL (20D) minimum: Small >= ${MIN_RVOL_BY_TIER.small}x, Mid >= ${MIN_RVOL_BY_TIER.mid}x, Large >= ${MIN_RVOL_BY_TIER.large}x`,
       sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short; requires initial R > 1.5×ATR14",
       targets: "T1 (1:1) through T12 (12:1) multiples of post-retest SL risk",
       tmeo: "Long <= +36, Short >= -36",
