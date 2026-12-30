@@ -896,6 +896,16 @@
     const rvolCls = rvol == null ? "cool" : rvol >= 1.5 ? "hot" : rvol >= minRvol ? "warm" : "cool";
     const rvolBarW = rvol == null ? 0 : Math.min(100, Math.round((rvol / 3) * 100));
     const showTfToggle = Boolean(opts.allowTfToggle);
+    const provedTargets = getProvedTargets(tf, group || "both", row.dir || "U", row.mc);
+    const targetDaysHtml = provedTargets.length
+      ? `<div class="td-list">${provedTargets
+          .map((t) => {
+            const avg = t.avgDays != null ? `${t.avgDays.toFixed(1)}d` : "—";
+            const sd = t.sdDays != null ? ` <span class="td-sd">&plusmn; ${t.sdDays.toFixed(1)}d</span>` : "";
+            return `<div class="td-row"><span class="td-lbl">T${t.r}</span><span class="td-val">${avg}${sd}</span></div>`;
+          })
+          .join("")}</div>`
+      : `<div class="td-empty">No proved targets for ${esc(TIER_LABEL[tier])}</div>`;
 
     card.innerHTML = `
       <div class="chart-col">
@@ -964,6 +974,11 @@
           <div class="metric-box">
             <div class="metric-k">Market Cap</div>
             <div class="metric-v mono num">${fmtMcap(row.mc)}</div>
+          </div>
+
+          <div class="metric-box targets-days-box">
+            <div class="metric-k">Days to Target &middot; Avg &plusmn; SD</div>
+            ${targetDaysHtml}
           </div>
         </div>
       </aside>

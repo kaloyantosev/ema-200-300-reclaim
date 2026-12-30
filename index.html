@@ -728,6 +728,34 @@ body {
 .rvol-fill.hot { background: var(--pos); }
 .rvol-fill.warm { background: var(--warn); }
 
+.targets-days-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.td-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.td-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 11px/1.45 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 1px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.td-row:last-child { border-bottom: 0; }
+.td-lbl { color: var(--pos); font-weight: 700; }
+.td-val { color: var(--fg); }
+.td-sd { color: var(--muted); }
+.td-empty { font-size: 11.5px; color: var(--muted); }
+
 .load-more-wrap {
   margin-top: 18px;
   text-align: center;
