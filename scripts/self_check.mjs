@@ -7,6 +7,7 @@ import {
   getCapTier,
   getMinRvolForCap,
   isCommonStock,
+  MIN_RVOL_4H,
   MIN_RVOL_BY_TIER,
 } from "../lib/ema_tmeo.mjs";
 import { GET as chartGET } from "../api/chart.mjs";
@@ -29,9 +30,12 @@ import { GET as starsGET, PUT as starsPUT } from "../api/stars.mjs";
   assert.equal(getCapTier(800), "small");
   assert.equal(getCapTier(5000), "mid");
   assert.equal(getCapTier(25000), "large");
-  assert.equal(getMinRvolForCap(800), MIN_RVOL_BY_TIER.small);
-  assert.equal(getMinRvolForCap(5000), MIN_RVOL_BY_TIER.mid);
-  assert.equal(getMinRvolForCap(25000), MIN_RVOL_BY_TIER.large);
+  assert.equal(getMinRvolForCap(800, "4h"), MIN_RVOL_4H);
+  assert.equal(getMinRvolForCap(5000, "4h"), MIN_RVOL_4H);
+  assert.equal(getMinRvolForCap(25000, "4h"), MIN_RVOL_4H);
+  assert.equal(getMinRvolForCap(800, "1d"), MIN_RVOL_BY_TIER.small);
+  assert.equal(getMinRvolForCap(5000, "1d"), MIN_RVOL_BY_TIER.mid);
+  assert.equal(getMinRvolForCap(25000, "1d"), MIN_RVOL_BY_TIER.large);
   assert.equal(isCommonStock("CUBB", "Customers Bancorp Inc 5.375% Subordinated Notes Due 2034"), false);
   assert.equal(isCommonStock("GOOGM", "Alphabet Inc. Depositary Shares representing a 1/20th Interest"), false);
   assert.equal(isCommonStock("AEF", "abrdn Emerging Markets ex-China Fund Inc."), false);

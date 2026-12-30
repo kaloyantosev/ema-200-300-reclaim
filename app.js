@@ -15,6 +15,7 @@
     both: "EMA 65 & 300",
     ema65: "EMA 65 Only",
   };
+  const DEFAULT_RVOL_4H = 1.7;
   const DEFAULT_RVOL_MIN = { small: 0.75, mid: 1.0, large: 1.0 };
   const TIER_LABEL = { small: "Small Cap", mid: "Mid Cap", large: "Large Cap" };
 
@@ -39,12 +40,13 @@
     return "small";
   };
 
-  function getRvolMinByTier() {
-    return state.backtest?.rvolMinByTier || DEFAULT_RVOL_MIN;
+  function getMinRvol4h() {
+    return state.backtest?.rvolMin4h ?? DEFAULT_RVOL_4H;
   }
 
-  function getMinRvol(mc) {
-    return getRvolMinByTier()[getCapTier(mc)] ?? 1.0;
+  function getMinRvol(mc, tf = "4h") {
+    if (tf === "4h") return getMinRvol4h();
+    return (state.backtest?.rvolMinByTier || DEFAULT_RVOL_MIN)[getCapTier(mc)] ?? 1.0;
   }
 
   /** Return all targets T1..T12 with proved backtested edge (hit% > breakeven 100/(R+1)) for this stock's tier/tf/group/dir. */
@@ -88,7 +90,7 @@
     view: "screener", // "screener" | "stars"
     // Pending filter selections (applied on OK click)
     draft: {
-      tf: "1d",       // "4h" | "1d"
+      tf: "4h",       // 4H only in screener (Daily remains in /backtest)
       group: "both",  // "both" | "ema65"
       dir: "all",     // "all" | "U" | "D"
       window: "week", // "week" | "last"
@@ -258,7 +260,7 @@
         n: row.n,
         mc: row.mc,
         sec: row.sec,
-        tf: tf || row.tf || "1d",
+        tf: "4h",
         group: group || row.group || "both",
         dir: row.dir || "U",
         at: row.at || "",
@@ -295,8 +297,8 @@
       if (filter.window === "last" && !r.lastClose) continue;
       if (q && !r.t.toLowerCase().includes(q) && !r.n.toLowerCase().includes(q)) continue;
 
-      // Per-market-cap-tier minimum Recent Vol / Avg Vol (20D)
-      const minRvol = getMinRvol(r.mc);
+      // Minimum Recent Vol / Avg Vol (20D): 4H >= 1.70x across all caps
+      const minRvol = getMinRvol(r.mc, filter.tf);
       if (r.rvol == null || r.rvol < minRvol) {
         excludedLowVol++;
         continue;
@@ -329,8 +331,7 @@
     // Guard invariant: Down is strictly EMA 65 & 300 only
     if (d.group === "ema65" && d.dir === "D") d.dir = "U";
 
-    document.getElementById("tf4h").className = d.tf === "4h" ? "active" : "";
-    document.getElementById("tf1d").className = d.tf === "1d" ? "active" : "";
+    document.getElementById("tf4h").className = "active";
     document.getElementById("grpBoth").className = d.group === "both" ? "active" : "";
     const grp65Btn = document.getElementById("grp65");
     grp65Btn.className = d.group === "ema65" ? "active" : d.dir === "D" ? "dimmed" : "";
@@ -878,7 +879,7 @@
         : '<span class="dir-tag dir-up">&#9650; CROSS UP</span>';
     const closeLabel = state.data?.marketClosedToday ? "TODAY" : "LAST CLOSE";
     const tier = getCapTier(row.mc);
-    const minRvol = getMinRvol(row.mc);
+    const minRvol = getMinRvol(row.mc, tf);
     const rvol = row.rvol;
     const rvolCls = rvol == null ? "cool" : rvol >= 1.5 ? "hot" : rvol >= minRvol ? "warm" : "cool";
     const rvolBarW = rvol == null ? 0 : Math.min(100, Math.round((rvol / 3) * 100));
@@ -1005,11 +1006,8 @@
     const f = state.applied;
     const dirLabel = f.dir === "U" ? "▲ Cross Up" : f.dir === "D" ? "▼ Cross Down" : f.group === "ema65" ? "▲ Cross Up" : "All Crosses";
     const winLabel = f.window === "last" ? "Last Close" : "This Week";
-    const rv = getRvolMinByTier();
-    const sameMin = rv.small === rv.mid && rv.mid === rv.large;
-    const volLabel = sameMin
-      ? `Vol &ge; ${rv.small.toFixed(2)}x`
-      : `Vol &ge; ${rv.small}x/${rv.mid}x/${rv.large}x (S/M/L)`;
+    const min4h = getMinRvol4h();
+    const volLabel = `Vol &ge; ${min4h.toFixed(2)}x`;
 
     bar.classList.remove("hidden");
     document.getElementById("resultsTitle").textContent =
@@ -1022,9 +1020,9 @@
     if (!state.matchedRows.length) {
       const lowNote =
         state.excludedLowVol > 0
-          ? ` (${state.excludedLowVol} signal${state.excludedLowVol === 1 ? "" : "s"} excluded for Recent/Avg Volume below ${sameMin ? rv.small.toFixed(2) + "x" : `S:${rv.small}x/M:${rv.mid}x/L:${rv.large}x`}.)`
+          ? ` (${state.excludedLowVol} signal${state.excludedLowVol === 1 ? "" : "s"} excluded for Recent/Avg Volume below ${min4h.toFixed(2)}x.)`
           : "";
-      host.innerHTML = `<div class="prompt-card"><h3>No matching stocks</h3><p>Try switching timeframe, cross type, or expanding the window to This Week.${lowNote}</p></div>`;
+      host.innerHTML = `<div class="prompt-card"><h3>No matching 4H stocks</h3><p>Try switching cross type or expanding the window to This Week.${lowNote}</p></div>`;
       loadMoreWrap.classList.add("hidden");
       return;
     }
@@ -1081,7 +1079,7 @@
     listEl.className = "cards-list";
     const obs = ensureObserver();
     for (const s of sorted) {
-      const card = buildStockCard(s, s.tf || "1d", s.group || "both", { prefix: "st", allowTfToggle: true });
+      const card = buildStockCard(s, "4h", s.group || "both", { prefix: "st", allowTfToggle: false });
       listEl.appendChild(card);
       obs.observe(card);
     }
@@ -1115,7 +1113,7 @@
     state.data = data;
     const sc = data.scanned || {};
     document.getElementById("metaLine").textContent =
-      `${data.universeCount?.toLocaleString() ?? "?"} stocks · 4H:${sc["4h"] ?? 0} / 1D:${sc["1d"] ?? 0}`;
+      `${data.universeCount?.toLocaleString() ?? "?"} stocks · 4H:${sc["4h"] ?? 0}`;
 
     const btnLast = document.getElementById("winLast");
     btnLast.textContent = data.marketClosedToday
@@ -1145,7 +1143,6 @@
 
   // Bind filter & navigation controls (Down strictly locked to EMA 65 & 300)
   document.getElementById("tf4h").addEventListener("click", () => { state.draft.tf = "4h"; syncFilterUI(); });
-  document.getElementById("tf1d").addEventListener("click", () => { state.draft.tf = "1d"; syncFilterUI(); });
   document.getElementById("grpBoth").addEventListener("click", () => { state.draft.group = "both"; syncFilterUI(); });
   document.getElementById("grp65").addEventListener("click", () => {
     state.draft.group = "ema65";
@@ -1328,8 +1325,8 @@
         pSpeed.textContent = `${Math.round(emaRate)} stocks/s`;
         pEta.textContent = doneStocks >= total ? "Saving to storage..." : `~${fmtDur(remSec)}`;
         liveCounts.innerHTML =
-          `65 &amp; 300 EMA: 4H <b>${both["4h"].length}</b> &middot; 1D <b>${both["1d"].length}</b><br>` +
-          `65 EMA Only: &nbsp;&nbsp;4H <b>${ema65["4h"].length}</b> &middot; 1D <b>${ema65["1d"].length}</b>`;
+          `65 &amp; 300 EMA (4H): <b>${both["4h"].length}</b><br>` +
+          `65 EMA Only (4H): &nbsp;&nbsp;<b>${ema65["4h"].length}</b>`;
       }
 
       async function worker() {

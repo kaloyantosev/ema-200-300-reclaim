@@ -21,6 +21,7 @@ import {
   fetchYahooChart,
   isCommonStock,
   MIN_BARS,
+  MIN_RVOL_4H,
   MIN_RVOL_BY_TIER,
   parse4HBars,
   parseDailyBars,
@@ -379,7 +380,6 @@ async function main() {
         const ev4h = evaluateBars(bars4h, "4h");
         const ev1d = evaluateBars(bars1d, "1d");
         const rvolByDate = computeDailyRvolMap(bars1d, 20);
-        const minRvol = MIN_RVOL_BY_TIER[tier.key];
 
         // Guard race condition on quota increment
         if (analyzed[tier.key] >= tier.target) return;
@@ -387,10 +387,11 @@ async function main() {
         totalDone++;
 
         const recordAll = (bars, ev, tfPrefix) => {
+          const minRvol = tfPrefix === "4h" ? MIN_RVOL_4H : MIN_RVOL_BY_TIER[tier.key];
           for (const sig of ev.signals) {
             // Entry is strictly after signal candle closes; require at least 1 subsequent bar
             if (sig.i + 1 >= bars.length) continue;
-            // Enforce per-market-cap-tier minimum Daily RVOL (20D) on signal session
+            // Enforce minimum Daily RVOL (20D) on signal session (4H >= 1.70x all caps; Daily per-tier)
             const sigRvol = rvolByDate.get(sig.date);
             if (sigRvol == null || sigRvol < minRvol) continue;
             const tr = simulateTrade(bars, sig);
@@ -452,11 +453,12 @@ async function main() {
     },
     skippedInsufficientHistory: skipped,
     historyWindow: { "4h": "~2 years (700d ETH)", "1d": "5 years" },
+    rvolMin4h: MIN_RVOL_4H,
     rvolMinByTier: MIN_RVOL_BY_TIER,
     rules: {
       candles: "Heikin Ashi",
       entry: `ATR-Guarded Equilibrium Retest: limit at min(${Math.round(RETEST_PULLBACK_FRAC * 100)}% of R, R - ${RETEST_MIN_SL_ATR}×ATR14) toward SL; valid ${RETEST_MAX_BARS} bars; cancelled at +${RETEST_CANCEL_R}R`,
-      rvol: `Daily RVOL (20D) >= Small ${MIN_RVOL_BY_TIER.small.toFixed(2)}x / Mid ${MIN_RVOL_BY_TIER.mid.toFixed(2)}x / Large ${MIN_RVOL_BY_TIER.large.toFixed(2)}x (common stocks & ADRs only; notes/preferreds/funds excluded)`,
+      rvol: `4H: Daily RVOL (20D) >= ${MIN_RVOL_4H.toFixed(2)}x (all caps) · Daily: Small >= ${MIN_RVOL_BY_TIER.small.toFixed(2)}x / Mid & Large >= ${MIN_RVOL_BY_TIER.mid.toFixed(2)}x (common stocks & ADRs only)`,
       sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short; requires initial R > 1.5×ATR14",
       targets: "T1 (1:1) through T12 (12:1) multiples of post-retest SL risk",
       tmeo: "Long <= +36, Short >= -36",
