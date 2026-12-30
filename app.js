@@ -12,6 +12,7 @@
     "1d": { label: "Daily", longLabel: "Daily", tvInt: "D" },
   };
   const GROUP_LABEL = {
+    all: "All EMAs",
     both: "EMA 65 & 300",
     ema65: "EMA 65 Only",
   };
@@ -91,7 +92,7 @@
     // Pending filter selections (applied on OK click)
     draft: {
       tf: "4h",       // 4H only in screener (Daily remains in /backtest)
-      group: "both",  // "both" | "ema65"
+      group: "all",   // "all" | "both" | "ema65"
       dir: "all",     // "all" | "U" | "D"
       window: "week", // "week" | "last"
       q: "",
@@ -278,32 +279,40 @@
     if (state.view === "stars") renderStarsView();
   }
 
-  // Filtering (enforces Down = Both EMAs strictly under both + per-tier RVOL floor) & sorting by RVOL desc
+  // Filtering (enforces Down = Both EMAs strictly under both + RVOL floor) & sorting by RVOL desc
   function getMatchingResult(filter) {
     if (!state.data?.boxes) return { rows: [], excludedLowVol: 0 };
-    const rawRows = state.data.boxes?.[filter.group]?.[filter.tf] || [];
+    const groups = filter.group === "all" ? ["both", "ema65"] : [filter.group];
     const q = (filter.q || "").trim().toLowerCase();
     const out = [];
+    const seen = new Set();
     let excludedLowVol = 0;
 
-    for (const raw of rawRows) {
-      const r = Array.isArray(raw) ? unpack(raw) : raw;
-      // Common stocks & equity ADRs only (exclude notes, preferreds, CEFs/funds)
-      if (!isCommonStock(r.n)) continue;
-      // Down filter: ONLY stocks under BOTH EMAs (never EMA 65 Only)
-      if (filter.group === "ema65" && r.dir === "D") continue;
-      if (r.dir === "D" && !r.stillValid) continue;
-      if (filter.dir !== "all" && r.dir !== filter.dir) continue;
-      if (filter.window === "last" && !r.lastClose) continue;
-      if (q && !r.t.toLowerCase().includes(q) && !r.n.toLowerCase().includes(q)) continue;
+    for (const grp of groups) {
+      const rawRows = state.data.boxes?.[grp]?.[filter.tf] || [];
+      for (const raw of rawRows) {
+        const r = Array.isArray(raw) ? unpack(raw) : { ...raw };
+        // Deduplicate across Both + EMA 65 Only (Both has priority)
+        if (seen.has(r.t)) continue;
+        // Common stocks & equity ADRs only (exclude notes, preferreds, CEFs/funds)
+        if (!isCommonStock(r.n)) continue;
+        // Down filter: ONLY stocks under BOTH EMAs (never EMA 65 Only)
+        if (grp === "ema65" && r.dir === "D") continue;
+        if (r.dir === "D" && !r.stillValid) continue;
+        if (filter.dir !== "all" && r.dir !== filter.dir) continue;
+        if (filter.window === "last" && !r.lastClose) continue;
+        if (q && !r.t.toLowerCase().includes(q) && !r.n.toLowerCase().includes(q)) continue;
 
-      // Minimum Recent Vol / Avg Vol (20D): 4H >= 1.70x across all caps
-      const minRvol = getMinRvol(r.mc, filter.tf);
-      if (r.rvol == null || r.rvol < minRvol) {
-        excludedLowVol++;
-        continue;
+        // Minimum Recent Vol / Avg Vol (20D): 4H >= 1.70x across all caps
+        const minRvol = getMinRvol(r.mc, filter.tf);
+        if (r.rvol == null || r.rvol < minRvol) {
+          excludedLowVol++;
+          continue;
+        }
+        seen.add(r.t);
+        r._group = grp;
+        out.push(r);
       }
-      out.push(r);
     }
 
     // Primary sort: highest Recent Volume vs Average Volume (rvol) descending
@@ -332,6 +341,7 @@
     if (d.group === "ema65" && d.dir === "D") d.dir = "U";
 
     document.getElementById("tf4h").className = "active";
+    document.getElementById("grpAll").className = d.group === "all" ? "active" : "";
     document.getElementById("grpBoth").className = d.group === "both" ? "active" : "";
     const grp65Btn = document.getElementById("grp65");
     grp65Btn.className = d.group === "ema65" ? "active" : d.dir === "D" ? "dimmed" : "";
@@ -500,15 +510,15 @@
               typeof t === "number" ? `${fmtETAxis.format(new Date(t * 1000))} ET` : String(t),
           }
         : undefined,
-      // Drag inside chart to pan & drag axes to zoom without trapping vertical page scroll
+      // TradingView-style mouse wheel zoom & drag-to-pan when cursor is over the chart
       handleScroll: {
-        mouseWheel: false,
+        mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
         vertTouchDrag: false,
       },
       handleScale: {
-        mouseWheel: false,
+        mouseWheel: true,
         pinch: true,
         axisPressedMouseMove: { time: true, price: true },
         axisDoubleClickReset: { time: true, price: true },
@@ -621,6 +631,8 @@
       for (const t of proved) {
         const px = setup.dir === "U" ? setup.limitEntry + t.r * setup.risk : setup.limitEntry - t.r * setup.risk;
         if (!Number.isFinite(px) || px <= 0) continue;
+        const distPct = ((px - setup.limitEntry) / setup.limitEntry) * 100;
+        const distLabel = `${distPct >= 0 ? "+" : ""}${distPct.toFixed(1)}%`;
         const alpha = t.r <= 2 ? 0.92 : t.r <= 5 ? 0.68 : 0.46;
         candlesSeries.createPriceLine({
           price: Math.round(px * 100) / 100,
@@ -628,7 +640,7 @@
           lineWidth: 1,
           lineStyle: LWC.LineStyle.Dotted,
           axisLabelVisible: true,
-          title: `T${t.r} (${t.pct.toFixed(0)}%)`,
+          title: `T${t.r} (${distLabel})`,
         });
         plottedTargets.push({ r: t.r, px });
       }
@@ -1041,7 +1053,8 @@
     const nextEnd = Math.min(state.matchedRows.length, state.renderedCount + PAGE_SIZE);
     const frag = document.createDocumentFragment();
     for (let i = state.renderedCount; i < nextEnd; i++) {
-      const card = buildStockCard(state.matchedRows[i], state.applied.tf, state.applied.group, { prefix: "sc" });
+      const row = state.matchedRows[i];
+      const card = buildStockCard(row, state.applied.tf, row._group || state.applied.group, { prefix: "sc" });
       frag.appendChild(card);
       obs.observe(card);
     }
@@ -1143,6 +1156,7 @@
 
   // Bind filter & navigation controls (Down strictly locked to EMA 65 & 300)
   document.getElementById("tf4h").addEventListener("click", () => { state.draft.tf = "4h"; syncFilterUI(); });
+  document.getElementById("grpAll").addEventListener("click", () => { state.draft.group = "all"; syncFilterUI(); });
   document.getElementById("grpBoth").addEventListener("click", () => { state.draft.group = "both"; syncFilterUI(); });
   document.getElementById("grp65").addEventListener("click", () => {
     state.draft.group = "ema65";
@@ -1153,7 +1167,7 @@
   document.getElementById("dirUp").addEventListener("click", () => { state.draft.dir = "U"; syncFilterUI(); });
   document.getElementById("dirDn").addEventListener("click", () => {
     state.draft.dir = "D";
-    state.draft.group = "both";
+    if (state.draft.group === "ema65") state.draft.group = "both";
     syncFilterUI();
   });
   document.getElementById("winWeek").addEventListener("click", () => { state.draft.window = "week"; syncFilterUI(); });
