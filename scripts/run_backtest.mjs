@@ -456,7 +456,7 @@ async function main() {
     rules: {
       candles: "Heikin Ashi",
       entry: `ATR-Guarded Equilibrium Retest: limit at min(${Math.round(RETEST_PULLBACK_FRAC * 100)}% of R, R - ${RETEST_MIN_SL_ATR}×ATR14) toward SL; valid ${RETEST_MAX_BARS} bars; cancelled at +${RETEST_CANCEL_R}R`,
-      rvol: `Daily RVOL (20D) >= ${MIN_RVOL_BY_TIER.small.toFixed(2)}x across all cap tiers (common stocks & ADRs only; notes/preferreds/funds excluded)`,
+      rvol: `Daily RVOL (20D) >= Small ${MIN_RVOL_BY_TIER.small.toFixed(2)}x / Mid ${MIN_RVOL_BY_TIER.mid.toFixed(2)}x / Large ${MIN_RVOL_BY_TIER.large.toFixed(2)}x (common stocks & ADRs only; notes/preferreds/funds excluded)`,
       sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short; requires initial R > 1.5×ATR14",
       targets: "T1 (1:1) through T12 (12:1) multiples of post-retest SL risk",
       tmeo: "Long <= +36, Short >= -36",

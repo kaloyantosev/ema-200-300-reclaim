@@ -15,7 +15,7 @@
     both: "EMA 65 & 300",
     ema65: "EMA 65 Only",
   };
-  const DEFAULT_RVOL_MIN = { small: 1.0, mid: 1.0, large: 1.0 };
+  const DEFAULT_RVOL_MIN = { small: 0.75, mid: 1.0, large: 1.0 };
   const TIER_LABEL = { small: "Small Cap", mid: "Mid Cap", large: "Large Cap" };
 
   function isCommonStock(name) {
