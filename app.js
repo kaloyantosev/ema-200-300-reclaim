@@ -15,8 +15,22 @@
     both: "EMA 65 & 300",
     ema65: "EMA 65 Only",
   };
-  const DEFAULT_RVOL_MIN = { small: 0.75, mid: 0.85, large: 1.0 };
+  const DEFAULT_RVOL_MIN = { small: 1.0, mid: 1.0, large: 1.0 };
   const TIER_LABEL = { small: "Small Cap", mid: "Mid Cap", large: "Large Cap" };
+
+  function isCommonStock(name) {
+    const s = String(name || "").trim();
+    if (!s) return true;
+    if (/\d+(?:\.\d+)?%/.test(s)) return false;
+    if (/\b(Notes?|Due\s+\d{4}|Debentures?|Bonds?|Subordinated|Fixed[\s-]Rate|Fixed-to-Floating|Floating[\s-]Rate|Variable[\s-]Rate|Reset[\s-]Rate)\b/i.test(s)) return false;
+    if (/\b(Senior|Junior|Global|Medium-Term)\s+Not/i.test(s)) return false;
+    if (/\b(Preferr\w*|Convertibl\w*|Cumulativ\w*|Non-Cumulativ\w*|Perpetual|Series\s+[A-Z0-9]\b|Corporate\s+Units?|Tangible\s+Equity\s+Unit\w*|Mandatory\s+Convert\w*)\b/i.test(s)) return false;
+    if (/\bDepositar\w*\s+Sha/i.test(s) && !/\bAmerican\s+Depositar/i.test(s)) return false;
+    if (/\bDepositor\w*\s+Sha/i.test(s) && !/\bAmerican\s+Depositor/i.test(s)) return false;
+    if (/\b(ETF|ETN|Warrants?|Rights?|Closed-End|Fund|STRATS)\b/i.test(s)) return false;
+    if (/\b(Term|Income|Dividend|Equity|Small-Cap|Micro-Cap|Resources|Technology|Allocation|Royalty|Opportunit(?:y|ies)|Sciences)\s+Trust\b/i.test(s)) return false;
+    return true;
+  }
 
   const getCapTier = (mc) => {
     const m = Number(mc) || 0;
@@ -30,7 +44,7 @@
   }
 
   function getMinRvol(mc) {
-    return getRvolMinByTier()[getCapTier(mc)] ?? 0.75;
+    return getRvolMinByTier()[getCapTier(mc)] ?? 1.0;
   }
 
   /** Return all targets T1..T12 with proved backtested edge (hit% > breakeven 100/(R+1)) for this stock's tier/tf/group/dir. */
@@ -272,6 +286,8 @@
 
     for (const raw of rawRows) {
       const r = Array.isArray(raw) ? unpack(raw) : raw;
+      // Common stocks & equity ADRs only (exclude notes, preferreds, CEFs/funds)
+      if (!isCommonStock(r.n)) continue;
       // Down filter: ONLY stocks under BOTH EMAs (never EMA 65 Only)
       if (filter.group === "ema65" && r.dir === "D") continue;
       if (r.dir === "D" && !r.stillValid) continue;
@@ -990,19 +1006,23 @@
     const dirLabel = f.dir === "U" ? "▲ Cross Up" : f.dir === "D" ? "▼ Cross Down" : f.group === "ema65" ? "▲ Cross Up" : "All Crosses";
     const winLabel = f.window === "last" ? "Last Close" : "This Week";
     const rv = getRvolMinByTier();
+    const sameMin = rv.small === rv.mid && rv.mid === rv.large;
+    const volLabel = sameMin
+      ? `Vol &ge; ${rv.small.toFixed(2)}x`
+      : `Vol &ge; ${rv.small}x/${rv.mid}x/${rv.large}x (S/M/L)`;
 
     bar.classList.remove("hidden");
     document.getElementById("resultsTitle").textContent =
       `${TF_META[f.tf].longLabel} · ${GROUP_LABEL[f.group]} · ${dirLabel} · ${winLabel}`;
     document.getElementById("resultsMeta").innerHTML =
-      `<strong>${state.matchedRows.length}</strong> stocks &middot; Vol &ge; ${rv.small}x/${rv.mid}x/${rv.large}x (S/M/L)` +
+      `<strong>${state.matchedRows.length}</strong> stocks &middot; ${volLabel}` +
       (state.excludedLowVol > 0 ? ` &middot; ${state.excludedLowVol} low-vol filtered` : "") +
       ` &middot; Sorted by <strong>Recent / Avg Vol &darr;</strong>`;
 
     if (!state.matchedRows.length) {
       const lowNote =
         state.excludedLowVol > 0
-          ? ` (${state.excludedLowVol} signal${state.excludedLowVol === 1 ? "" : "s"} excluded for low Recent/Avg Volume below tier floor: Small ≥${rv.small}x, Mid ≥${rv.mid}x, Large ≥${rv.large}x.)`
+          ? ` (${state.excludedLowVol} signal${state.excludedLowVol === 1 ? "" : "s"} excluded for Recent/Avg Volume below ${sameMin ? rv.small.toFixed(2) + "x" : `S:${rv.small}x/M:${rv.mid}x/L:${rv.large}x`}.)`
           : "";
       host.innerHTML = `<div class="prompt-card"><h3>No matching stocks</h3><p>Try switching timeframe, cross type, or expanding the window to This Week.${lowNote}</p></div>`;
       loadMoreWrap.classList.add("hidden");
@@ -1249,7 +1269,7 @@
           if (r.ok) {
             const parsed = await r.json();
             if (Array.isArray(parsed) && parsed.length > 500) {
-              universe = parsed;
+              universe = parsed.filter((x) => isCommonStock(x[1]));
               break;
             }
           }

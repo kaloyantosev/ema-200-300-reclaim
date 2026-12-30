@@ -19,6 +19,7 @@ import {
   computeRetestEntry,
   evaluateBars,
   fetchYahooChart,
+  isCommonStock,
   MIN_BARS,
   MIN_RVOL_BY_TIER,
   parse4HBars,
@@ -314,7 +315,7 @@ async function main() {
   const totalTarget = Number(process.argv[3] || 500);
   const t0 = Date.now();
 
-  const universe = JSON.parse(readFileSync("universe.json", "utf8"));
+  const universe = JSON.parse(readFileSync("universe.json", "utf8")).filter((x) => isCommonStock(x[0], x[1]));
   const sess = await resolveClosedSession();
   const nowEpoch = Math.floor(Date.now() / 1000);
 
@@ -455,7 +456,7 @@ async function main() {
     rules: {
       candles: "Heikin Ashi",
       entry: `ATR-Guarded Equilibrium Retest: limit at min(${Math.round(RETEST_PULLBACK_FRAC * 100)}% of R, R - ${RETEST_MIN_SL_ATR}×ATR14) toward SL; valid ${RETEST_MAX_BARS} bars; cancelled at +${RETEST_CANCEL_R}R`,
-      rvol: `Per-cap Daily RVOL (20D) minimum: Small >= ${MIN_RVOL_BY_TIER.small}x, Mid >= ${MIN_RVOL_BY_TIER.mid}x, Large >= ${MIN_RVOL_BY_TIER.large}x`,
+      rvol: `Daily RVOL (20D) >= ${MIN_RVOL_BY_TIER.small.toFixed(2)}x across all cap tiers (common stocks & ADRs only; notes/preferreds/funds excluded)`,
       sl: "Local swing bottom HA body (no wick) for Long; local swing top HA body (no wick) for Short; requires initial R > 1.5×ATR14",
       targets: "T1 (1:1) through T12 (12:1) multiples of post-retest SL risk",
       tmeo: "Long <= +36, Short >= -36",

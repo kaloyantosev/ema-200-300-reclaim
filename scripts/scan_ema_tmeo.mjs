@@ -3,7 +3,7 @@
 // Usage: node scripts/scan_ema_tmeo.mjs [outDir] [maxTickers]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { resolveClosedSession, scanBatch, TMEO_LIMIT } from "../lib/ema_tmeo.mjs";
+import { isCommonStock, resolveClosedSession, scanBatch, TMEO_LIMIT } from "../lib/ema_tmeo.mjs";
 
 const MIN_MCAP = 500_000_000;
 const NAS_URL = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true";
@@ -35,8 +35,10 @@ async function fetchUniverse(fallbackPath) {
       if (!/^[A-Z]{1,5}(-[A-Z])?$/.test(sym) || seen.has(sym)) continue;
       const mc = Number(String(row.marketCap || "").replace(/,/g, "").trim());
       if (!Number.isFinite(mc) || mc < MIN_MCAP) continue;
+      const rawName = String(row.name || sym).trim();
+      if (!isCommonStock(sym, rawName)) continue;
       seen.add(sym);
-      const name = String(row.name || sym)
+      const name = rawName
         .replace(/\s+(Common Stock|Ordinary Shares|Class [A-Z].*)$/i, "")
         .trim()
         .slice(0, 56);
@@ -49,7 +51,7 @@ async function fetchUniverse(fallbackPath) {
   } catch (err) {
     console.warn(`Nasdaq API fetch failed (${err.message}); falling back to cached universe.json`);
     if (fallbackPath && existsSync(fallbackPath)) {
-      const cached = JSON.parse(readFileSync(fallbackPath, "utf8"));
+      const cached = JSON.parse(readFileSync(fallbackPath, "utf8")).filter((x) => isCommonStock(x[0], x[1]));
       if (Array.isArray(cached) && cached.length >= 1500) return cached;
     }
     throw err;

@@ -6,13 +6,14 @@ import {
   computeVolumeStats,
   getCapTier,
   getMinRvolForCap,
+  isCommonStock,
   MIN_RVOL_BY_TIER,
 } from "../lib/ema_tmeo.mjs";
 import { GET as chartGET } from "../api/chart.mjs";
 import { GET as snapshotGET, POST as snapshotPOST } from "../api/snapshot.mjs";
 import { GET as starsGET, PUT as starsPUT } from "../api/stars.mjs";
 
-// 1. Unit check: computeVolumeStats, cap tiers & daily RVOL map
+// 1. Unit check: computeVolumeStats, cap tiers, daily RVOL map & common-stock filter
 {
   assert.deepEqual(computeVolumeStats([]), { vol: null, avgVol: null, rvol: null });
   const bars = Array.from({ length: 21 }, (_, i) => ({
@@ -31,6 +32,13 @@ import { GET as starsGET, PUT as starsPUT } from "../api/stars.mjs";
   assert.equal(getMinRvolForCap(800), MIN_RVOL_BY_TIER.small);
   assert.equal(getMinRvolForCap(5000), MIN_RVOL_BY_TIER.mid);
   assert.equal(getMinRvolForCap(25000), MIN_RVOL_BY_TIER.large);
+  assert.equal(isCommonStock("CUBB", "Customers Bancorp Inc 5.375% Subordinated Notes Due 2034"), false);
+  assert.equal(isCommonStock("GOOGM", "Alphabet Inc. Depositary Shares representing a 1/20th Interest"), false);
+  assert.equal(isCommonStock("AEF", "abrdn Emerging Markets ex-China Fund Inc."), false);
+  assert.equal(isCommonStock("BRKRP", "Bruker Corporation 6.375% Mandatory Convertible Preferred"), false);
+  assert.equal(isCommonStock("BABA", "Alibaba Group Holding Limited American Depositary Shares"), true);
+  assert.equal(isCommonStock("DLR", "Digital Realty Trust Inc."), true);
+  assert.equal(isCommonStock("AAPL", "Apple Inc."), true);
 }
 
 // 2. Live check: buildChartData on Daily & 4H
