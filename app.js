@@ -610,6 +610,19 @@
       const tier = getCapTier(mcapM);
       const proved = getProvedTargets(tf, setup.kind || cardEl.dataset.group || "both", setup.dir, mcapM);
 
+      const baseEntry = setup.signalClose ?? setup.limitEntry;
+      const baseRisk = setup.origRisk ?? setup.risk;
+
+      if (setup.signalClose != null) {
+        candlesSeries.createPriceLine({
+          price: setup.signalClose,
+          color: "#facc15",
+          lineWidth: 1,
+          lineStyle: LWC.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "ENTRY (Signal)",
+        });
+      }
       candlesSeries.createPriceLine({
         price: setup.limitEntry,
         color: "#22d3ee",
@@ -629,9 +642,9 @@
 
       const plottedTargets = [];
       for (const t of proved) {
-        const px = setup.dir === "U" ? setup.limitEntry + t.r * setup.risk : setup.limitEntry - t.r * setup.risk;
+        const px = setup.dir === "U" ? baseEntry + t.r * baseRisk : baseEntry - t.r * baseRisk;
         if (!Number.isFinite(px) || px <= 0) continue;
-        const distPct = ((px - setup.limitEntry) / setup.limitEntry) * 100;
+        const distPct = ((px - baseEntry) / baseEntry) * 100;
         const distLabel = `${distPct >= 0 ? "+" : ""}${distPct.toFixed(1)}%`;
         const alpha = t.r <= 2 ? 0.92 : t.r <= 5 ? 0.68 : 0.46;
         candlesSeries.createPriceLine({
